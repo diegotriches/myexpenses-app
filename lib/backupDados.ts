@@ -4,6 +4,7 @@
 // Exportação, backup automático, importação e restauração passam por aqui.
 // Tabela nova com dados do usuário precisa entrar em CHAVES_LISTA (ou ser tratada
 // como `preferences`), em gerarArquivoBackup e em substituirDadosUsuario. Coluna nova que referencia outro registro precisa ser traduzida em substituirDadosUsuario.
+// Fica fora de propósito: `config_assistente` (chave de API do assistente com IA, um segredo).
 
 import { eq, getTableColumns, inArray } from "drizzle-orm";
 import type { PgInsertValue, PgTable } from "drizzle-orm/pg-core";

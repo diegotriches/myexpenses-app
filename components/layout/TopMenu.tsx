@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { BsList, BsChevronLeft, BsCalculatorFill } from "react-icons/bs";
-import { Sun, Moon, Monitor, LogOut, MoreVertical, Eye, EyeOff, StickyNote } from "lucide-react";
+import { Sun, Moon, Monitor, LogOut, MoreVertical, Eye, EyeOff, StickyNote, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,6 +20,7 @@ import PeriodoSelector      from "@/components/layout/PeriodoSelector";
 import CalculadoraModal     from "@/components/common/CalculadoraModal";
 import NotasPanel           from "@/components/common/NotasPanel";
 import { NotificacaoPopover } from "@/components/notificacoes/NotificacaoPopover";
+import AssistentePainel     from "@/components/assistente/AssistentePainel";
 import { useHideValues }    from "@/contexts/HideValuesContext";
 import { proximoTema, rotuloAlternarTema } from "@/utils/tema";
 
@@ -34,6 +35,7 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
   const [calculadoraOpen,   setCalculadoraOpen]   = useState(false);
   const [notasPanelOpen,    setNotasPanelOpen]    = useState(false);
   const [showLogoutDialog,  setShowLogoutDialog]  = useState(false);
+  const [assistenteAberto,  setAssistenteAberto]  = useState(false);
   const { hidden, toggle: toggleHide } = useHideValues();
   // O mês global não afeta Ajustes, Perfil e Notificações: o seletor some nessas páginas
   const pathname = usePathname();
@@ -166,6 +168,17 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
               {temaSeguinte === "system" ? <Monitor size={20} /> : resolvedTheme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
             </Button>
 
+            {/* Assistente com IA - todas as telas */}
+            <Button
+              variant="ghost" size="icon"
+              onClick={() => setAssistenteAberto(true)}
+              className="h-12 w-12 md:h-9 md:w-9 text-violet-600 hover:text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950/30 cursor-pointer touch-manipulation transition-all duration-100 active:scale-95"
+              title="Assistente"
+              aria-label="Abrir assistente"
+            >
+              <Sparkles size={19} />
+            </Button>
+
             {/* Notificações - todas as telas */}
             <NotificacaoPopover />
 
@@ -264,6 +277,9 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
 
       {/* Painel de notas */}
       <NotasPanel open={notasPanelOpen} onOpenChange={setNotasPanelOpen} />
+
+      {/* Assistente com IA: painel à direita (tela inteira no celular) */}
+      <AssistentePainel aberto={assistenteAberto} onFechar={() => setAssistenteAberto(false)} />
 
       <ConfirmDialog
         aberto={showLogoutDialog}

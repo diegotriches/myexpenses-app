@@ -914,3 +914,18 @@ export const irDarfRv = pgTable(
     userCompetenciaUq: uniqueIndex("ir_darf_rv_user_competencia_uq").on(table.userId, table.competencia),
   }),
 );
+
+// Assistente com IA (desde 30/11/2026): provedor, modelo e a chave de API do próprio
+// usuário ("traga sua chave"), criptografada com AES-256-GCM (lib/criptografia.ts).
+// Fica FORA do backup de propósito: a chave é um segredo e não deve ir para arquivo.
+export const configAssistente = pgTable("config_assistente", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  provedor: text("provedor").notNull(), // "gemini" | "anthropic" | "openai" (utils/assistenteIa.ts)
+  modelo: text("modelo").notNull(),
+  chaveCifrada: text("chave_cifrada").notNull(),
+  // Últimos caracteres da chave, para a tela mostrar "termina em ...a1b2" sem decifrar
+  chaveFinal: varchar("chave_final", { length: 8 }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});

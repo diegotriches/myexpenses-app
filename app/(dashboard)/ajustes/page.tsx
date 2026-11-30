@@ -9,6 +9,7 @@ import PreferenciasCard from "@/components/ajustes/PreferenciasCard";
 import ExportarDadosCard from "@/components/ajustes/ExportarDadosCard";
 import ImportarDadosCard from "@/components/ajustes/ImportarDadosCard";
 import BackupsCard from "@/components/ajustes/BackupsCard";
+import AssistenteConfigCard from "@/components/ajustes/AssistenteConfigCard";
 import {
   Settings,
   AlertCircle,
@@ -16,12 +17,13 @@ import {
   Upload,
   Sliders,
   Database,
+  Sparkles,
 } from "lucide-react";
 import { BsFillGearFill } from "react-icons/bs";
 import { PageHeader } from "@/components/common/PageHeader";
 import { AbasSecao } from "@/components/common/AbasSecao";
 
-type Aba = "preferencias" | "dados";
+type Aba = "preferencias" | "dados" | "assistente";
 
 // ?tab= aceita também os nomes antigos das abas (links das notificações de backup)
 const ABA_DO_PARAMETRO: Record<string, Aba> = {
@@ -29,6 +31,7 @@ const ABA_DO_PARAMETRO: Record<string, Aba> = {
   dados: "dados",
   exportar: "dados",
   importar: "dados",
+  assistente: "assistente",
 };
 
 /**
@@ -54,7 +57,7 @@ function AjustesContent() {
       <PageHeader
         icone={BsFillGearFill}
         titulo="Ajustes"
-        descricao="Aparência, notificações, backup e importação de dados"
+        descricao="Aparência, notificações, backup, importação de dados e assistente com IA"
       />
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as Aba)} className="space-y-6">
@@ -63,6 +66,7 @@ function AjustesContent() {
           abas={[
             { id: "preferencias", rotulo: "Preferências", icone: Sliders },
             { id: "dados", rotulo: "Dados", icone: Database },
+            { id: "assistente", rotulo: "Assistente", icone: Sparkles },
           ] as const}
           ativa={activeTab}
           onChange={setActiveTab}
@@ -101,6 +105,24 @@ function AjustesContent() {
                   </p>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ASSISTENTE: provedor de IA, modelo e a chave do próprio usuário */}
+        <TabsContent value="assistente" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles size={20} className="text-violet-600 dark:text-violet-300" />
+                Assistente com IA
+              </CardTitle>
+              <CardDescription>
+                Um chat que responde perguntas sobre os seus gastos, faturas, saldos e investimentos, usando a sua própria chave de um provedor de IA. Ele só consulta: não cadastra nem altera nada.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <AssistenteConfigCard />
             </CardContent>
           </Card>
         </TabsContent>

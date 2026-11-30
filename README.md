@@ -11,6 +11,7 @@ Aplicativo web de finanças pessoais: contas, cartões de crédito, lançamentos
 - **Renda variável:** ações, FIIs, ETFs e BDRs, com preço médio, day trade, eventos corporativos, proventos e cotações automáticas. Importa as planilhas da Área do Investidor da B3.
 - **IR de renda variável:** apuração mensal, isenção de ações até R$ 20 mil, compensação de prejuízo, DARF com vencimento e bens e direitos para a declaração.
 - **Dashboard:** próximos vencimentos, saldo previsto para o fim do mês, gastos do mês comparados à média, evolução do patrimônio (contas e investimentos) e resumo dos investimentos.
+- **Assistente com IA:** chat que responde perguntas sobre gastos, faturas, saldos e investimentos consultando os dados do usuário (só leitura), com a chave de API do próprio usuário. Painel lateral no computador e tela inteira no celular. Provedor: Gemini (Claude e GPT em seguida).
 - **Resumo anual:** receitas, despesas e taxa de poupança comparadas ao ano anterior, categorias, formas de pagamento, investimentos no ano e dados para a declaração de IR, com exportação em PDF.
 - **Conta do usuário:** login com Google ou e-mail e senha, notificações, opção de ocultar valores, backup automático e importação/exportação de todos os dados.
 - **Interface:** tema claro e escuro (segue o sistema por padrão), layout para celular, tablet e telas grandes (até QHD) e transições suaves entre páginas, abas e janelas, que respeitam a opção de reduzir movimento do sistema.
@@ -99,8 +100,9 @@ Preencha o `.env.local`. O `.env.example` explica como obter cada valor:
 | `NEXT_PUBLIC_APP_URL` | URL pública gravada nos backups |
 | `CRON_SECRET` | Autenticação das rotas `/api/cron/*` |
 | `BRAPI_API_KEY` | Cotações de renda variável |
+| `CHAVE_CRIPTOGRAFIA_IA` | Cifra as chaves de API do assistente com IA que cada usuário cadastra (32 bytes em base64) |
 
-Para `NEXTAUTH_SECRET` e `CRON_SECRET`, gere valores aleatórios:
+Para `NEXTAUTH_SECRET`, `CRON_SECRET` e `CHAVE_CRIPTOGRAFIA_IA`, gere valores aleatórios:
 
 ```bash
 openssl rand -base64 32
