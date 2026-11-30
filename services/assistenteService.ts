@@ -3,6 +3,7 @@ import {
   lerEvento, separarLinhas,
   type ConfigAssistentePublica, type EventoAssistente, type MensagemConversa, type ProvedorIa,
 } from "@/utils/assistenteIa";
+import type { SugestaoCategoria } from "@/utils/sugestaoCategoria";
 
 export const assistenteService = {
   obterConfig() {
@@ -16,6 +17,11 @@ export const assistenteService = {
 
   removerConfig() {
     return requisicao<ConfigAssistentePublica>("/api/assistente/config", { method: "DELETE" }, "Erro ao remover a configuração do assistente");
+  },
+
+  /** Sugestão de categoria e estabelecimento para a descrição digitada (histórico, depois IA) */
+  sugerirCategoria(dados: { descricao: string; tipo: "entrada" | "saida"; estabelecimentoId?: string | null }) {
+    return requisicao<{ sugestao: SugestaoCategoria | null }>("/api/assistente/sugestao", comJson("POST", dados), "Erro ao sugerir a categoria");
   },
 
   testarChave() {

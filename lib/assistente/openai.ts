@@ -101,3 +101,21 @@ function mensagemDoErroGpt(erro: InstanceType<typeof OpenAI.APIError>): string {
   if (erro.status !== undefined && erro.status >= 500) return "O serviço da OpenAI está instável no momento. Tente de novo em instantes.";
   return `A OpenAI recusou o pedido (erro ${erro.status ?? "desconhecido"}).`;
 }
+
+/** Resposta curta em JSON, no formato do esquema (sugestão de categoria) */
+export async function jsonComGpt(chave: string, modelo: string, instrucoes: string, texto: string, esquema: { [chave: string]: unknown }): Promise<unknown> {
+  try {
+    const client = new OpenAI({ apiKey: chave });
+    const r = await client.responses.create({
+      model: modelo,
+      instructions: instrucoes,
+      input: texto,
+      store: false,
+      text: { format: { type: "json_schema", name: "sugestao", schema: esquema, strict: true } },
+    });
+    return r.output_text ? JSON.parse(r.output_text) : null;
+  } catch (erro) {
+    if (erro instanceof OpenAI.APIError) throw new ErroAssistente(mensagemDoErroGpt(erro));
+    throw erro;
+  }
+}

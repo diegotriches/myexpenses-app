@@ -53,6 +53,8 @@ function invalidarTudo(queryClient: ReturnType<typeof useQueryClient>) {
   // Totais anuais têm chave própria, fora do prefixo de transações
   queryClient.invalidateQueries({ queryKey: ["cartoes-gastos-anuais"] });
   queryClient.invalidateQueries({ queryKey: ["resumo-anual"] });
+  // Sugestões de categoria guardadas por descrição: o histórico mudou
+  queryClient.removeQueries({ queryKey: ["sugestao-categoria"] });
 }
 
 export function useTransacoes() {

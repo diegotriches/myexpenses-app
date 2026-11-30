@@ -94,3 +94,19 @@ function mensagemDoErroGemini(erro: ApiError): string {
   if (erro.status >= 500) return "O serviço do Google está instável no momento. Tente de novo em instantes.";
   return `O Google recusou o pedido (erro ${erro.status}).`;
 }
+
+/** Resposta curta em JSON, no formato do esquema (sugestão de categoria) */
+export async function jsonComGemini(chave: string, modelo: string, instrucoes: string, texto: string, esquema: object): Promise<unknown> {
+  try {
+    const ai = new GoogleGenAI({ apiKey: chave });
+    const r = await ai.models.generateContent({
+      model: modelo,
+      contents: texto,
+      config: { systemInstruction: instrucoes, responseMimeType: "application/json", responseJsonSchema: esquema, maxOutputTokens: 512 },
+    });
+    return JSON.parse(r.text ?? "null");
+  } catch (erro) {
+    if (erro instanceof ApiError) throw new ErroAssistente(mensagemDoErroGemini(erro));
+    throw erro;
+  }
+}

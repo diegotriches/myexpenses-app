@@ -8,6 +8,7 @@ import MovCampoFormaPagamento from "@/components/transacoes/MovCampoFormaPagamen
 import MovCampoConta from "@/components/transacoes/MovCampoConta";
 import MovCampoCartao from "./MovCampoCartao";
 import MovCampoEstabelecimento from "./MovCampoEstabelecimento";
+import SugestaoCategoria from "./SugestaoCategoria";
 
 import {
   Dialog,
@@ -469,16 +470,31 @@ export default function FormMovimentacaoModal({
             {/* 1. TIPO */}
             <MovCamposBasicos form={form} update={update} campo="tipo" disabled={bloqueiaCampos.tipo} />
 
-            {/* 2. CATEGORIA */}
-            <MovCampoCategoria form={form} update={update} error={errors.categoria} />
+            {/* 2. DESCRIÇÃO: logo no começo, para sugerir a categoria a partir dela */}
+            <MovCamposBasicos form={form} update={update} campo="descricao" />
 
-            {/* 3. VALOR + DATA */}
+            {/* 3. CATEGORIA, com a sugestão (histórico ou assistente) enquanto estiver vazia */}
+            <div className="space-y-2">
+              <MovCampoCategoria form={form} update={update} error={errors.categoria} />
+              <SugestaoCategoria
+                descricao={form.descricao}
+                tipo={form.tipo}
+                categoria={form.categoria}
+                estabelecimentoId={form.estabelecimentoId}
+                onUsar={(categoria, estabelecimentoId) => {
+                  update("categoria", categoria);
+                  if (estabelecimentoId && !form.estabelecimentoId) update("estabelecimentoId", estabelecimentoId);
+                }}
+              />
+            </div>
+
+            {/* 4. VALOR + DATA */}
             <div className="grid grid-cols-2 gap-3">
               <MovCamposBasicos form={form} update={update} campo="valor" error={errors.valor} />
               <MovCamposBasicos form={form} update={update} campo="data"  disabled={bloqueiaCampos.data} error={errors.data} />
             </div>
 
-            {/* 4. FORMA DE PAGAMENTO + CONTA/CARTÃO */}
+            {/* 5. FORMA DE PAGAMENTO + CONTA/CARTÃO */}
             <div className="grid grid-cols-2 gap-3">
               <MovCampoFormaPagamento form={form} update={update} opcoesDisponiveis={opcoesFormaPagamento} />
               {mostrarCampoConta  && <MovCampoConta  form={form} update={update} renderInfoBox={() => null} error={errors.conta}  valorOriginal={valorOriginalEdicao} />}
@@ -492,7 +508,7 @@ export default function FormMovimentacaoModal({
               <MovCampoCartao form={form} update={update} hideSelect={true} renderInfoBox={(c) => <div className="w-full">{c}</div>} />
             )}
 
-            {/* 5. TIPO DE PAGAMENTO */}
+            {/* 6. TIPO DE PAGAMENTO */}
             <div className="space-y-3">
               <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block">
                 Tipo de Pagamento
@@ -636,22 +652,11 @@ export default function FormMovimentacaoModal({
               )}
             </div>
 
-            {/* 6. ESTABELECIMENTO */}
+            {/* 7. ESTABELECIMENTO */}
             <MovCampoEstabelecimento
               estabelecimentoId={form.estabelecimentoId}
               onChange={(id) => update("estabelecimentoId", id)}
             />
-
-            {/* 7. OBSERVAÇÕES */}
-            <details className="group" open>
-              <summary className="flex items-center justify-between cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300 py-2">
-                <span>Observações (opcional)</span>
-                <span className="text-gray-400 group-open:rotate-180 transition-transform">▼</span>
-              </summary>
-              <div className="mt-2">
-                <MovCamposBasicos form={form} update={update} campo="descricao" />
-              </div>
-            </details>
           </div>
 
           {/* FOOTER */}

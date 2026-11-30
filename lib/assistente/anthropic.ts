@@ -103,3 +103,24 @@ function mensagemDoErroClaude(erro: InstanceType<typeof Anthropic.APIError>): st
   if (erro.status !== undefined && erro.status >= 500) return "O serviço da Anthropic está instável no momento. Tente de novo em instantes.";
   return `A Anthropic recusou o pedido (erro ${erro.status ?? "desconhecido"}).`;
 }
+
+/** Resposta curta em JSON, no formato do esquema (sugestão de categoria) */
+export async function jsonComClaude(chave: string, modelo: string, instrucoes: string, texto: string, esquema: { [chave: string]: unknown }): Promise<unknown> {
+  try {
+    const client = new Anthropic({ apiKey: chave });
+    const msg = await client.beta.messages.create({
+      model: modelo,
+      max_tokens: 1024,
+      system: instrucoes,
+      messages: [{ role: "user", content: texto }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: esquema } },
+      ...(COM_FALLBACK.has(modelo) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+    });
+    if (msg.stop_reason === "refusal") return null;
+    const bloco = msg.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text");
+    return bloco ? JSON.parse(bloco.text) : null;
+  } catch (erro) {
+    if (erro instanceof Anthropic.APIError) throw new ErroAssistente(mensagemDoErroClaude(erro));
+    throw erro;
+  }
+}

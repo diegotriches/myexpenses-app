@@ -158,7 +158,7 @@ export default function MovCamposBasicos({ form, update, campo, disabled, error 
             value={form.descricao}
             onChange={(e) => campo === "descricao" && update("descricao", e.target.value)}
             className="dark:bg-gray-800 dark:border-gray-700 dark:text-white h-12"
-            placeholder="Descrição da movimentação (opcional)"
+            placeholder="Ex.: iFood almoço, Uber pro trabalho (opcional)"
             maxLength={100}
           />
         </div>
