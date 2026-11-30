@@ -151,16 +151,19 @@ export default function MovCamposBasicos({ form, update, campo, disabled, error 
         <div className="space-y-2">
           <Label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
             <FileText className="h-4 w-4" />
-            Descrição
+            Descrição <span className="text-red-500">*</span>
           </Label>
           <Input
             type="text"
             value={form.descricao}
             onChange={(e) => campo === "descricao" && update("descricao", e.target.value)}
-            className="dark:bg-gray-800 dark:border-gray-700 dark:text-white h-12"
-            placeholder="Ex.: iFood almoço, Uber pro trabalho (opcional)"
+            className={`dark:bg-gray-800 dark:border-gray-700 dark:text-white h-12 ${errorClass}`}
+            placeholder="Ex.: iFood almoço, Uber pro trabalho"
             maxLength={100}
+            aria-invalid={!!error}
+            aria-required
           />
+          {error && <p className="text-xs text-red-500 flex items-center gap-1">⚠ {error}</p>}
         </div>
       );
 

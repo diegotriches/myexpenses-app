@@ -17,7 +17,7 @@ import {
 } from "@/lib/impactoTransacao";
 import { adicionarMeses } from "@/utils/dateUtils";
 import { distribuirValor } from "@/utils/faturaUtils";
-import { lerValorPositivo } from "@/lib/validators/financeiro";
+import { lerDescricao, lerValorPositivo } from "@/lib/validators/financeiro";
 import { respostaDeErro } from "@/lib/rota";
 import { formatarMoeda } from "@/utils/formatadores";
 
@@ -342,11 +342,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (erroDono) return NextResponse.json({ error: erroDono }, { status: 404 });
 
     if (lerValorPositivo(json.valor) === null) return NextResponse.json({ error: "Valor inválido" }, { status: 400 });
+    const descricao = lerDescricao(json.descricao);
+    if (!descricao) return NextResponse.json({ error: "Informe a descrição da movimentação (até 100 caracteres)" }, { status: 400 });
 
     const noCartao = json.formaPagamento === "cartao";
     const camposBase: Edicao["camposBase"] = {
       tipo: json.tipo,
-      descricao: json.descricao,
+      descricao,
       categoria: json.categoria,
       formaPagamento: json.formaPagamento,
       contaId: noCartao ? null : (json.contaId || null),

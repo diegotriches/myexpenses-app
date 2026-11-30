@@ -46,7 +46,7 @@ import type { DadosSalvarTransacao } from "@/types/transacao";
 type TipoPagamento = "avista" | "parcelado" | "recorrente";
 
 type FormErrors = Partial<Record<
-  "categoria" | "valor" | "data" | "conta" | "cartao" | "parcelas" | "repeticoes",
+  "descricao" | "categoria" | "valor" | "data" | "conta" | "cartao" | "parcelas" | "repeticoes",
   string
 >>;
 
@@ -139,7 +139,7 @@ export default function FormMovimentacaoModal({
     });
 
     const campoErro = key === "contaId" ? "conta" : key === "cartaoId" ? "cartao" : key as keyof FormErrors;
-    if (["categoria","valor","data","conta","cartao","parcelas","repeticoes"].includes(campoErro as string)) {
+    if (["descricao","categoria","valor","data","conta","cartao","parcelas","repeticoes"].includes(campoErro as string)) {
       setErrors((prev) => {
         const next = { ...prev };
         delete next[campoErro as keyof FormErrors];
@@ -282,6 +282,8 @@ export default function FormMovimentacaoModal({
 
   const validateForm = (): FormErrors => {
     const erros: FormErrors = {};
+    // Descrição obrigatória desde 30/11/2026 (a API também recusa sem ela)
+    if (!form.descricao.trim())                   erros.descricao  = "Informe a descrição";
     if (!form.categoria)                          erros.categoria  = "Selecione uma categoria";
     if (!form.valor || parseFloat(form.valor) <= 0) erros.valor    = "Informe um valor válido";
     if (!form.data)                               erros.data       = "Selecione uma data";
@@ -471,7 +473,7 @@ export default function FormMovimentacaoModal({
             <MovCamposBasicos form={form} update={update} campo="tipo" disabled={bloqueiaCampos.tipo} />
 
             {/* 2. DESCRIÇÃO: logo no começo, para sugerir a categoria a partir dela */}
-            <MovCamposBasicos form={form} update={update} campo="descricao" />
+            <MovCamposBasicos form={form} update={update} campo="descricao" error={errors.descricao} />
 
             {/* 3. CATEGORIA, com a sugestão (histórico ou assistente) enquanto estiver vazia */}
             <div className="space-y-2">

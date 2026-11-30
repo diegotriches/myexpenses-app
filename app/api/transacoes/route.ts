@@ -11,6 +11,7 @@ import { garantirDono } from "@/lib/garantirDono";
 import { calcularFaturaDaTransacao } from "@/utils/faturaUtils";
 import { calcularIntervaloAno, lerAnoDaRequisicao } from "@/utils/periodoAno";
 import { respostaDeErro } from "@/lib/rota";
+import { lerDescricao } from "@/lib/validators/financeiro";
 import { totalOriginalParcelamento, type AntecipacaoDoParcelamento } from "@/utils/detalhesMovimentacao";
 
 export async function GET(req: NextRequest) {
@@ -163,6 +164,9 @@ export async function POST(req: NextRequest) {
       if (!trans.tipo || !["entrada", "saida"].includes(trans.tipo))
         throw new ErroFinanceiro("Tipo de transação inválido", 400);
 
+      const descricao = lerDescricao(trans.descricao);
+      if (!descricao) throw new ErroFinanceiro("Informe a descrição da movimentação (até 100 caracteres)", 400);
+
       if (trans.tipo === "entrada" && !trans.contaId)
         throw new ErroFinanceiro("Conta é obrigatória para receitas", 400);
 
@@ -238,7 +242,7 @@ export async function POST(req: NextRequest) {
         tipo:           trans.tipo,
         valor:          valorNum.toFixed(2),
         data:           new Date(trans.data),
-        descricao:      trans.descricao     || null,
+        descricao,
         categoria:      trans.categoria     || null,
         formaPagamento: trans.formaPagamento || "dinheiro",
         contaId:        trans.contaId       || null,

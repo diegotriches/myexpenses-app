@@ -10,6 +10,7 @@ import { buscarAntecipacaoBloqueante, possuiEstorno, reverterImpacto, transacaoE
 import { aplicarImpactoRecorrencia } from "@/lib/aplicarImpacto";
 import { notificarImpactoRecorrencia } from "@/lib/notificarRecorrencia";
 import { respostaDeErro } from "@/lib/rota";
+import { lerDescricao } from "@/lib/validators/financeiro";
 
 export async function GET() {
   const userId = await getUserId();
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const {
-    descricao, categoria, valor, tipo, formaPagamento,
+    descricao: descricaoBruta, categoria, valor, tipo, formaPagamento,
     contaId, cartaoId, estabelecimentoId, data, repeticoesTotal,
     origemTransacaoId, // ✅ NOVO
   } = body;
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest) {
   if (!tipo || !["entrada", "saida"].includes(tipo)) {
     return NextResponse.json({ error: "Tipo inválido" }, { status: 400 });
   }
+  const descricao = lerDescricao(descricaoBruta);
+  if (!descricao) return NextResponse.json({ error: "Informe a descrição da movimentação (até 100 caracteres)" }, { status: 400 });
   const valorNum = Number(valor);
   if (isNaN(valorNum) || valorNum <= 0) {
     return NextResponse.json({ error: "Valor inválido" }, { status: 400 });
@@ -92,7 +95,7 @@ export async function POST(req: NextRequest) {
 
       const [criada] = await tx.insert(recorrencias).values({
         userId,
-        descricao: descricao || null,
+        descricao,
         categoria: categoria || null,
         valor: valorNum.toFixed(2),
         tipo,
@@ -115,7 +118,7 @@ export async function POST(req: NextRequest) {
         tipo,
         valor: valorNum.toFixed(2),
         data: dataInicio,
-        descricao: descricao || null,
+        descricao,
         categoria: categoria || null,
         formaPagamento: formaPagamento || "dinheiro",
         contaId: contaId || null,
@@ -136,7 +139,7 @@ export async function POST(req: NextRequest) {
         contaId: contaId || null,
         cartaoId: cartaoId ? Number(cartaoId) : null,
         transacaoId: transacaoGerada.id,
-        descricao: descricao || null,
+        descricao,
       });
 
       await tx.update(recorrencias)
@@ -151,7 +154,7 @@ export async function POST(req: NextRequest) {
         userId,
         recorrenciaId: novaRecorrencia.id,
         transacaoId: geracao.transacaoId,
-        descricao: descricao || null,
+        descricao,
         valor: valorNum,
         dataTexto: `${String(diaInicio).padStart(2, "0")}/${String(mesInicio).padStart(2, "0")}`,
         alerta: geracao.alerta,

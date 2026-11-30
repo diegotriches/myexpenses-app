@@ -4,6 +4,7 @@ import { recorrencias } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { garantirDono } from "@/lib/garantirDono";
+import { lerDescricao } from "@/lib/validators/financeiro";
 
 const FORMAS_VALIDAS = ["dinheiro", "pix", "cartao"];
 
@@ -21,7 +22,11 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
   const camposPermitidos: Partial<typeof recorrencias.$inferInsert> = {};
 
   if (typeof body.ativa === "boolean") camposPermitidos.ativa = body.ativa;
-  if (body.descricao !== undefined) camposPermitidos.descricao = body.descricao || null;
+  if (body.descricao !== undefined) {
+    const descricao = lerDescricao(body.descricao);
+    if (!descricao) return NextResponse.json({ error: "Informe a descrição da movimentação (até 100 caracteres)" }, { status: 400 });
+    camposPermitidos.descricao = descricao;
+  }
   if (body.categoria !== undefined) camposPermitidos.categoria = body.categoria || null;
 
   if (body.valor !== undefined) {
