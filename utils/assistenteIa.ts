@@ -47,21 +47,24 @@ export const INFO_PROVEDORES: Record<ProvedorIa, InfoProvedorIa> = {
   anthropic: {
     nome: "Claude",
     empresa: "Anthropic",
-    disponivel: false,
+    disponivel: true,
     modelos: [
       { id: "claude-haiku-5-5", rotulo: "Claude Haiku 5.5", descricao: "Rápido e econômico" },
       { id: "claude-sonnet-5-5", rotulo: "Claude Sonnet 5.5", descricao: "Mais capaz" },
     ],
     linkChave: "https://console.anthropic.com",
-    observacao: "Cobrança por uso, com créditos pré-pagos no Console da Anthropic, à parte de qualquer assinatura do Claude.",
+    observacao: "Cobrança por uso, com créditos pré-pagos no Console da Anthropic, à parte de qualquer assinatura do Claude. O Haiku custa uma fração de centavo de dólar por pergunta. No Sonnet, se o modelo recusar uma pergunta por segurança, a Anthropic pode responder com outro modelo na mesma chamada.",
   },
   openai: {
     nome: "GPT",
     empresa: "OpenAI",
-    disponivel: false,
-    modelos: [],
+    disponivel: true,
+    modelos: [
+      { id: "gpt-6-luna", rotulo: "GPT-6 Luna", descricao: "Rápido e econômico" },
+      { id: "gpt-6.2-sol", rotulo: "GPT-6.2 Sol", descricao: "Mais capaz" },
+    ],
     linkChave: "https://platform.openai.com",
-    observacao: "Cobrança por uso, com créditos na plataforma da OpenAI, à parte de qualquer assinatura do ChatGPT.",
+    observacao: "Cobrança por uso, com créditos na plataforma da OpenAI, à parte de qualquer assinatura do ChatGPT. O app pede para a OpenAI não guardar as conversas (store desligado).",
   },
 };
 

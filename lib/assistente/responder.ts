@@ -8,6 +8,8 @@
 import type { ProvedorIa } from "@/utils/assistenteIa";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { responderComGemini, testarChaveGemini } from "@/lib/assistente/gemini";
+import { responderComClaude, testarChaveClaude } from "@/lib/assistente/anthropic";
+import { responderComGpt, testarChaveGpt } from "@/lib/assistente/openai";
 import { ErroAssistente, type ContextoResposta, type UsoTokens } from "@/lib/assistente/tipos";
 
 export { ErroAssistente, type ContextoResposta, type UsoTokens };
@@ -24,9 +26,8 @@ Você só consulta: não cadastra nem altera nada. Não recomende comprar ou ven
 export async function responder(provedor: ProvedorIa, ctx: ContextoResposta): Promise<UsoTokens> {
   switch (provedor) {
     case "gemini": return responderComGemini(ctx);
-    case "anthropic":
-    case "openai":
-      throw new ErroAssistente("Este provedor ainda não está disponível. Escolha o Gemini em Ajustes > Assistente.");
+    case "anthropic": return responderComClaude(ctx);
+    case "openai": return responderComGpt(ctx);
   }
 }
 
@@ -34,8 +35,7 @@ export async function responder(provedor: ProvedorIa, ctx: ContextoResposta): Pr
 export async function testarChave(provedor: ProvedorIa, chave: string, modelo: string): Promise<void> {
   switch (provedor) {
     case "gemini": return testarChaveGemini(chave, modelo);
-    case "anthropic":
-    case "openai":
-      throw new ErroAssistente("Este provedor ainda não está disponível.");
+    case "anthropic": return testarChaveClaude(chave, modelo);
+    case "openai": return testarChaveGpt(chave, modelo);
   }
 }
