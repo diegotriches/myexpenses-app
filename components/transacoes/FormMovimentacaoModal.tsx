@@ -28,7 +28,7 @@ import type { CreateRecorrenciaDTO } from "@/types/recorrencia";
 import { formatarDataParaInput } from "@/utils/dateUtils";
 import { useTransacoesTodas } from "@/hooks/useTransacoes";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
-import { buildTransacoesFromForm, buildCreateRecorrenciaFromForm } from "@/utils/formMovimentacao";
+import { buildTransacoesFromForm, buildCreateRecorrenciaFromForm, descreverParcelas } from "@/utils/formMovimentacao";
 
 import {
   Select,
@@ -151,6 +151,11 @@ export default function FormMovimentacaoModal({
       });
     }
   };
+
+  const resumoParcelas = useMemo(
+    () => descreverParcelas(parseFloat(form.valor), form.parcelas),
+    [form.valor, form.parcelas]
+  );
 
   const tipoPagamento = useMemo<TipoPagamento>(() => {
     if (form.parcelado)  return "parcelado";
@@ -622,12 +627,13 @@ export default function FormMovimentacaoModal({
               {errors.parcelas   && <p className="text-xs text-red-500 flex items-center gap-1">⚠ {errors.parcelas}</p>}
               {errors.repeticoes && <p className="text-xs text-red-500 flex items-center gap-1">⚠ {errors.repeticoes}</p>}
 
-              {form.parcelado && form.parcelas > 1 && parseFloat(form.valor) > 0 && (
+              {/* Mesma divisão da gravação: os centavos que sobram vão para as primeiras */}
+              {form.parcelado && resumoParcelas && (
                 <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-2.5">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-blue-700 dark:text-blue-300">Cada parcela:</span>
-                    <span className="text-sm font-bold text-blue-900 dark:text-blue-200">
-                      R$ {(parseFloat(form.valor) / form.parcelas).toFixed(2)}
+                  <div className="flex justify-between items-center gap-3">
+                    <span className="text-xs text-blue-700 dark:text-blue-300">{resumoParcelas.rotulo}</span>
+                    <span className="text-sm font-bold text-blue-900 dark:text-blue-200 text-right tabular-nums">
+                      {resumoParcelas.texto}
                     </span>
                   </div>
                 </div>

@@ -11,6 +11,7 @@ import type { CreateRecorrenciaDTO } from "@/types/recorrencia";
 import { normalizeDate } from "@/lib/utils";
 import { adicionarMeses } from "@/utils/dateUtils";
 import { distribuirValor } from "@/utils/faturaUtils";
+import { formatarMoeda } from "@/utils/formatadores";
 
 export interface FormMovimentacao {
   contaId: string;
@@ -259,4 +260,27 @@ export function buildTransacoesFromForm({
       contaId,
     });
   }
+}
+
+// ── Resumo das parcelas no formulário ───────────────────────────────────────
+
+/**
+ * Texto do quadro "Cada parcela" do formulário, com a mesma divisão da gravação
+ * (distribuirValor: os centavos que sobram vão para as primeiras parcelas).
+ *
+ * @example
+ * descreverParcelas(100, 2)    → { rotulo: "Cada parcela:", texto: "R$ 50,00" }
+ * descreverParcelas(100, 3)    → { rotulo: "Parcelas:", texto: "1ª de R$ 33,34 e 2 de R$ 33,33" }
+ * descreverParcelas(100.01, 3) → { rotulo: "Parcelas:", texto: "2 primeiras de R$ 33,34 e 1 de R$ 33,33" }
+ */
+export function descreverParcelas(valorTotal: number, parcelas: number): { rotulo: string; texto: string } | null {
+  if (!(valorTotal > 0) || !Number.isInteger(parcelas) || parcelas < 2) return null;
+  const valores = distribuirValor(Math.round(valorTotal * 100), parcelas).map(Number);
+  const maior = valores[0];
+  const menor = valores[valores.length - 1];
+  if (maior === menor) return { rotulo: "Cada parcela:", texto: formatarMoeda(maior) };
+  const qtdMaior = valores.filter((v) => v === maior).length;
+  const qtdMenor = parcelas - qtdMaior;
+  const primeiras = qtdMaior === 1 ? "1ª" : `${qtdMaior} primeiras`;
+  return { rotulo: "Parcelas:", texto: `${primeiras} de ${formatarMoeda(maior)} e ${qtdMenor} de ${formatarMoeda(menor)}` };
 }
