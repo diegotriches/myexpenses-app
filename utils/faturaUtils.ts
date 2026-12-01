@@ -1,4 +1,4 @@
-import type { Fatura, StatusFatura } from "@/types/fatura";
+import type { Fatura } from "@/types/fatura";
 import { hojeBrt } from "./aplicacaoSimulacao";
 import { diasAteData } from "./dateUtils";
 
@@ -125,51 +125,6 @@ export function diasAteProximoVencimento(hojeIso: string, diaVencimento: number)
     ? calcularDataVencimento(1, ano + 1, diaVencimento)
     : calcularDataVencimento(mes + 1, ano, diaVencimento);
   return diasAteData(hojeIso, proximo.toISOString().slice(0, 10));
-}
-
-/**
- * Calcula quantos dias faltam até o vencimento.
- *
- * @example
- * // Hoje: 10/jan/2026, vencimento: 15/jan/2026 → 5
- * // Hoje: 20/jan/2026, vencimento: 15/jan/2026 → -5
- */
-export function calcularDiasAteVencimento(
-  ano: number,
-  mes: number,
-  diaVencimento: number
-): number {
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-
-  const dataVencimento = calcularDataVencimento(mes, ano, diaVencimento);
-  dataVencimento.setHours(0, 0, 0, 0);
-
-  const diffTime = dataVencimento.getTime() - hoje.getTime();
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-}
-
-/**
- * Calcula o status da fatura baseado na data de vencimento.
- *
- * @example
- * calcularStatusFatura({ paga: false, ano: 2026, mes: 1 }, 15)
- * // Hoje < 15/jan → "EM_ABERTO"
- * // Hoje >= 15/jan → "ATRASADA"
- */
-export function calcularStatusFatura(
-  fatura: Pick<Fatura, "paga" | "ano" | "mes">,
-  diaVencimento: number
-): StatusFatura {
-  if (fatura.paga) return "PAGA";
-
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-
-  const dataVencimento = calcularDataVencimento(fatura.mes, fatura.ano, diaVencimento);
-  dataVencimento.setHours(0, 0, 0, 0);
-
-  return dataVencimento < hoje ? "ATRASADA" : "EM_ABERTO";
 }
 
 // ========================================

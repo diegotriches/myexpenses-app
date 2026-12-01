@@ -108,15 +108,14 @@ export interface CancelarAdiantamentoDTO {
  * - calcularFaturaDaTransacao()
  * - calcularPeriodoFatura()
  * - calcularDataVencimento()
- * - calcularDiasAteVencimento()
- * - calcularStatusFatura()
+ * - diasAteProximoVencimento()
  * - faturaEstaFechada()
  * - validarAdicaoTransacao()
  * - formatarNomeFatura()
  * - formatarNomeFaturaAbreviado()
  *
  * @example
- * import { calcularStatusFatura } from "@/utils/faturaUtils";
+ * import { calcularDataVencimento } from "@/utils/faturaUtils";
  *
- * const status = calcularStatusFatura(fatura, cartao.diaVencimento);
+ * const vencimento = calcularDataVencimento(fatura.mes, fatura.ano, cartao.diaVencimento);
  */
