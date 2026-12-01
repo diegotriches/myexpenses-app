@@ -40,7 +40,6 @@ export interface TransacaoBase {
   repeticoes?: number | null;
 
   // Transferência
-  transferenciaId?: string | null;
 
   // Estorno: compra de origem
   estornoDeId?: string | null;

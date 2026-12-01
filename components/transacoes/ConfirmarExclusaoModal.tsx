@@ -22,7 +22,6 @@ export default function ConfirmarExclusaoModal({
 }: Props) {
   const isParcelada = !!transacao?.parcelamentoId;
   const isRecorrente = !!transacao?.recorrenciaId;
-  const isTransferencia = !!transacao?.transferenciaId;
 
   const [tipoExclusao, setTipoExclusao] = useState<TipoExclusao>("unica");
 
@@ -40,9 +39,7 @@ export default function ConfirmarExclusaoModal({
   }
 
   // Opções de alcance da exclusão (parcelas ou recorrência)
-  const opcoes: { valor: TipoExclusao; rotulo: string }[] = isTransferencia
-    ? []
-    : isParcelada
+  const opcoes: { valor: TipoExclusao; rotulo: string }[] = isParcelada
       ? [{ valor: "unica", rotulo: "Somente esta parcela" }, { valor: "todas_parcelas", rotulo: "Todas as parcelas" }]
       : isRecorrente
         ? [{ valor: "unica", rotulo: "Somente esta ocorrência" }, { valor: "toda_recorrencia", rotulo: "Toda a recorrência" }]
@@ -52,31 +49,19 @@ export default function ConfirmarExclusaoModal({
     <ConfirmDialog
       aberto={open}
       onFechar={onClose}
-      titulo={isTransferencia ? "Excluir Transferência" : "Excluir Movimentação"}
-      onConfirmar={() => onConfirmar(isTransferencia ? "unica" : tipoExclusao)}
+      titulo="Excluir Movimentação"
+      onConfirmar={() => onConfirmar(tipoExclusao)}
       carregando={loading}
-      confirmarDesabilitado={!transacao || (!isTransferencia && !tipoValido)}
+      confirmarDesabilitado={!transacao || !tipoValido}
       className="max-w-sm"
     >
       <p className="text-gray-700 dark:text-gray-300">
-        {isTransferencia ? (
-          <>
-            Tem certeza que deseja excluir esta transferência?
-            <br />
-            <span className="text-sm text-gray-500 dark:text-gray-400">
-              A movimentação de saída e a de entrada serão removidas.
-            </span>
-          </>
-        ) : (
-          <>
-            Tem certeza que deseja excluir:
-            <br />
-            <strong className="text-gray-900 dark:text-white">
-              {transacao?.descricao || "(Sem descrição)"}
-            </strong>
-            ?
-          </>
-        )}
+        Tem certeza que deseja excluir:
+        <br />
+        <strong className="text-gray-900 dark:text-white">
+          {transacao?.descricao || "(Sem descrição)"}
+        </strong>
+        ?
       </p>
 
       {opcoes.length > 0 && (

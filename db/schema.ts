@@ -53,16 +53,6 @@ export const preferences = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" })
       .unique(),
-    tema: text("tema").$type<"light" | "dark" | "system">().default("system"),
-    idioma: text("idioma").default("pt-BR"),
-    moeda: text("moeda").default("BRL"),
-    formatoData: text("formato_data")
-      .$type<"DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD">()
-      .default("DD/MM/YYYY"),
-    inicioSemana: text("inicio_semana")
-      .$type<"domingo" | "segunda">()
-      .default("domingo"),
-    notificacoes: boolean("notificacoes").default(true),
     backupAutomatico: boolean("backup_automatico").default(true),
     backupFrequencia: text("backup_frequencia")
       .$type<"diario" | "semanal" | "mensal" | "desativado">()
@@ -117,15 +107,6 @@ export const accounts = pgTable(
     ),
   }),
 );
-
-export const sessions = pgTable("sessions", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  sessionToken: text("sessionToken").notNull().unique(),
-  userId: uuid("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  expires: timestamp("expires", { mode: "date" }).notNull(),
-});
 
 export const verificationTokens = pgTable(
   "verification_tokens",
@@ -338,10 +319,6 @@ export const cartoes = pgTable("cartoes", {
   bandeira: text("bandeira").notNull(),
   empresa: text("empresa").notNull(),
   limite: numeric("limite", { precision: 14, scale: 2 }).notNull(),
-  limiteDisponivel: numeric("limite_disponivel", {
-    precision: 14,
-    scale: 2,
-  }).notNull(),
   diaFechamento: integer("dia_fechamento"),
   diaVencimento: integer("dia_vencimento"),
   ativo: boolean("ativo").default(true).notNull(),
@@ -396,7 +373,6 @@ export const transacoes = pgTable("transacoes", {
   categoria: text("categoria"),
   formaPagamento: text("formaPagamento"),
   contaId: uuid("conta_id").references(() => contas.id, { onDelete: "set null" }),
-  transferenciaId: uuid("transferencia_id"),
   cartaoId: integer("cartaoId").references(() => cartoes.id),
   estabelecimentoId: uuid("estabelecimento_id").references(
     () => estabelecimentos.id,
@@ -675,9 +651,7 @@ export const preferenciasNotificacao = pgTable("preferencias_notificacao", {
   faturas: boolean("faturas").notNull().default(true),
   limiteCartao: boolean("limite_cartao").notNull().default(true),
   saldoBaixo: boolean("saldo_baixo").notNull().default(true),
-  transacoesAltas: boolean("transacoes_altas").notNull().default(false),
   diasAntesVencimento: integer("dias_antes_vencimento").notNull().default(3),
-  limiteMinimoConta: integer("limite_minimo_conta").notNull().default(100),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

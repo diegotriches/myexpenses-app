@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { adiantamentosFatura, faturas, contas, cartoes } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import { sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { ErroFinanceiro, movimentarConta } from "@/lib/movimentacaoConta";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
@@ -128,13 +127,6 @@ export async function POST(
         .update(faturas)
         .set({ total: novoTotal.toFixed(2), updatedAt: new Date() })
         .where(eq(faturas.id, fatura.id));
-
-      await tx
-        .update(cartoes)
-        .set({
-          limiteDisponivel: sql`CAST(${cartoes.limiteDisponivel} AS NUMERIC) + ${valorNum}`,
-        })
-        .where(and(eq(cartoes.id, cartaoId), eq(cartoes.userId, userId)));
 
       return { adiantamento: novo, saldoDepois: saldoApos, novoTotalFatura: novoTotal };
     });

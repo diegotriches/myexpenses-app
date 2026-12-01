@@ -1,9 +1,9 @@
 // lib/auth/adapter.ts
 
 import { db } from "@/db";
-import { users, accounts, sessions, verificationTokens } from "@/db/schema";
+import { users, accounts, verificationTokens } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import type { Adapter, AdapterUser, AdapterAccount, AdapterSession, VerificationToken } from "next-auth/adapters";
+import type { Adapter, AdapterUser, AdapterAccount, VerificationToken } from "next-auth/adapters";
 
 export function DrizzleAdapter(): Adapter {
   return {
@@ -154,64 +154,6 @@ export function DrizzleAdapter(): Adapter {
             eq(accounts.providerAccountId, providerAccountId)
           )
         );
-    },
-
-    async createSession({ sessionToken, userId, expires }: { sessionToken: string; userId: string; expires: Date }): Promise<AdapterSession> {
-      await db.insert(sessions).values({
-        id: crypto.randomUUID(),
-        sessionToken,
-        userId,
-        expires,
-      });
-
-      const [session] = await db
-        .select()
-        .from(sessions)
-        .where(eq(sessions.sessionToken, sessionToken))
-        .limit(1);
-
-      return session;
-    },
-
-    async getSessionAndUser(sessionToken: string): Promise<{ session: AdapterSession; user: AdapterUser } | null> {
-      const [session] = await db
-        .select()
-        .from(sessions)
-        .where(eq(sessions.sessionToken, sessionToken))
-        .limit(1);
-
-      if (!session) return null;
-
-      const [user] = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, session.userId))
-        .limit(1);
-
-      if (!user) return null;
-
-      return { session, user };
-    },
-
-    async updateSession(data: Partial<AdapterSession> & { sessionToken: string }): Promise<AdapterSession | null | undefined> {
-      await db
-        .update(sessions)
-        .set({ expires: data.expires })
-        .where(eq(sessions.sessionToken, data.sessionToken));
-
-      const [session] = await db
-        .select()
-        .from(sessions)
-        .where(eq(sessions.sessionToken, data.sessionToken))
-        .limit(1);
-
-      return session || null;
-    },
-
-    async deleteSession(sessionToken: string): Promise<void> {
-      await db
-        .delete(sessions)
-        .where(eq(sessions.sessionToken, sessionToken));
     },
 
     async createVerificationToken({ identifier, expires, token }: { identifier: string; expires: Date; token: string }): Promise<VerificationToken | null | undefined> {

@@ -26,12 +26,6 @@ export async function GET() {
         .insert(preferences)
         .values({
           userId,
-          tema: "system",
-          idioma: "pt-BR",
-          moeda: "BRL",
-          notificacoes: true,
-          formatoData: "DD/MM/YYYY",
-          inicioSemana: "domingo",
           backupAutomatico: true,
           backupFrequencia: "semanal",
           backupDiaSemana: 0,
@@ -63,33 +57,6 @@ export async function PUT(req: NextRequest) {
     }
 
     // ── Validações ────────────────────────────────────────────────────────────
-
-    if (body.tema && !["light", "dark", "system"].includes(body.tema)) {
-      return NextResponse.json(
-        { message: "Tema inválido. Use: light, dark ou system" },
-        { status: 400 },
-      );
-    }
-
-    if (
-      body.formatoData &&
-      !["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].includes(body.formatoData)
-    ) {
-      return NextResponse.json(
-        { message: "Formato de data inválido" },
-        { status: 400 },
-      );
-    }
-
-    if (
-      body.inicioSemana &&
-      !["domingo", "segunda"].includes(body.inicioSemana)
-    ) {
-      return NextResponse.json(
-        { message: "Início de semana inválido. Use: domingo ou segunda" },
-        { status: 400 },
-      );
-    }
 
     if (
       body.backupAutomatico !== undefined &&
@@ -167,12 +134,6 @@ export async function PUT(req: NextRequest) {
         .insert(preferences)
         .values({
           userId,
-          tema: "system",
-          idioma: "pt-BR",
-          moeda: "BRL",
-          notificacoes: true,
-          formatoData: "DD/MM/YYYY",
-          inicioSemana: "domingo",
           backupAutomatico: true,
           backupFrequencia: "semanal",
           backupDiaSemana: 0,
@@ -215,12 +176,6 @@ export async function DELETE() {
       .insert(preferences)
       .values({
         userId,
-        tema: "system",
-        idioma: "pt-BR",
-        moeda: "BRL",
-        notificacoes: true,
-        formatoData: "DD/MM/YYYY",
-        inicioSemana: "domingo",
         backupAutomatico: true,
         backupFrequencia: "semanal",
         backupDiaSemana: 0,

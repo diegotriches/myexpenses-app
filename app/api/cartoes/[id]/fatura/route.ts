@@ -4,7 +4,7 @@ import { calcularLimiteDisponivel } from "@/lib/limiteCartao";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { transacoes, faturas, contas, cartoes, notificacoes, adiantamentosFatura } from "@/db/schema";
-import { eq, and, gte, lt, sql, sum } from "drizzle-orm";
+import { eq, and, gte, lt, sum } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { ErroFinanceiro, movimentarConta } from "@/lib/movimentacaoConta";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
@@ -198,12 +198,8 @@ export async function POST(
     if (!fatura) return NextResponse.json({ error: "Fatura não encontrada" }, { status: 404 });
     if (fatura.paga) return NextResponse.json({ error: "Fatura já foi paga" }, { status: 400 });
 
-    // ✅ valorAPagar continua sendo o total da fatura (já com eventuais
-    // antecipações somadas); valorLiberado inclui também o limiteExtraAoPagar
-    // guardado pelas antecipações (a diferença do desconto)
+    // valorAPagar é o total da fatura, já com eventuais antecipações somadas
     const valorAPagar    = Number(fatura.total);
-    const limiteExtra    = Number(fatura.limiteExtraAoPagar ?? 0);
-    const valorLiberado  = valorAPagar + limiteExtra;
 
     // Total zero só é aceito quando adiantamentos cobriram a fatura inteira:
     // ela é marcada como paga sem novo débito na conta.
@@ -248,11 +244,6 @@ export async function POST(
           mensagemSaldoInsuficiente: "Saldo insuficiente para pagamento da fatura",
         });
       }
-
-      // 6. Liberar limite do cartão — valor pago + limite extra de antecipações
-      await tx.update(cartoes)
-        .set({ limiteDisponivel: sql`CAST(${cartoes.limiteDisponivel} AS NUMERIC) + ${valorLiberado}` })
-        .where(and(eq(cartoes.id, cartaoId), eq(cartoes.userId, userId)));
 
       // 7. Marcar fatura como paga
       await tx.update(faturas)
@@ -355,8 +346,6 @@ export async function DELETE(
     // Fatura quitada só por adiantamentos não debitou conta: não há o que devolver
     const contaEstorno   = totalFatura > 0 ? fatura.contaPagamentoId : null;
     if (totalFatura > 0 && !contaEstorno) return NextResponse.json({ error: "Conta de pagamento não identificada" }, { status: 400 });
-    const limiteExtra    = Number(fatura.limiteExtraAoPagar ?? 0);
-    const valorAReverter = totalFatura + limiteExtra;
 
     const [cartao] = await db.select().from(cartoes)
       .where(and(eq(cartoes.id, cartaoId), eq(cartoes.userId, userId)));
@@ -380,12 +369,6 @@ export async function DELETE(
           referenciaId: fatura.id.toString(),
         });
       }
-
-      // ✅ Reverte o limite pelo valor TOTAL liberado no pagamento
-      // (totalFatura + limiteExtra), não só totalFatura
-      await tx.update(cartoes)
-        .set({ limiteDisponivel: sql`CAST(${cartoes.limiteDisponivel} AS NUMERIC) - ${valorAReverter}` })
-        .where(and(eq(cartoes.id, cartaoId), eq(cartoes.userId, userId)));
 
       await tx.update(faturas)
         .set({ paga: false, dataPagamento: null, contaPagamentoId: null, updatedAt: new Date() })

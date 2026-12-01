@@ -198,12 +198,6 @@ export default function TransacoesPage() {
   async function handleExcluir(tipo: ModoEdicao) {
     if (!itemExcluir) return;
     try {
-      if (itemExcluir.transferenciaId) {
-        alert("Transferências devem ser gerenciadas na página de Extrato ou Transferências");
-        setModalExcluir(false);
-        setItemExcluir(null);
-        return;
-      }
       await excluirTransacao.mutateAsync({ id: itemExcluir.id, tipo });
       setModalExcluir(false);
       setItemExcluir(null);

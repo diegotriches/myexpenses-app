@@ -148,7 +148,6 @@ export async function PUT(
     }
 
     let novoLimite = Number(cartaoAtual.limite ?? 0);
-    let novoLimiteDisponivel = Number(cartaoAtual.limiteDisponivel ?? 0);
 
     if (tipo === "credito") {
       if (body.limite !== undefined) {
@@ -163,15 +162,10 @@ export async function PUT(
           );
         }
 
-        const limiteAnterior = Number(cartaoAtual.limite ?? 0);
-        const diferenca = limiteNum - limiteAnterior;
-
         novoLimite = limiteNum;
-        novoLimiteDisponivel = Math.max(novoLimiteDisponivel + diferenca, 0);
       }
     } else {
       novoLimite = 0;
-      novoLimiteDisponivel = 0;
     }
 
     if (body.contaVinculadaId !== undefined) {
@@ -190,7 +184,6 @@ export async function PUT(
       ...(body.empresa !== undefined && { empresa: body.empresa }),
 
       limite: novoLimite.toFixed(2),
-      limiteDisponivel: novoLimiteDisponivel.toFixed(2),
 
       ...(body.diaFechamento !== undefined && {
         diaFechamento: tipo === "credito" ? Number(body.diaFechamento) : null,
@@ -212,7 +205,6 @@ export async function PUT(
 
     if (tipo === "debito" && cartaoAtual.tipo === "credito") {
       dadosAtualizacao.limite = "0";
-      dadosAtualizacao.limiteDisponivel = "0";
       dadosAtualizacao.diaFechamento = null;
       dadosAtualizacao.diaVencimento = null;
     }

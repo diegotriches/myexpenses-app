@@ -27,9 +27,7 @@ export async function GET() {
           faturas: true,
           limiteCartao: true,
           saldoBaixo: true,
-          transacoesAltas: false,
           diasAntesVencimento: 3,
-          limiteMinimoConta: 100,
         })
         .returning();
     }
@@ -59,21 +57,10 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    if (body.limiteMinimoConta !== undefined) {
-      const limite = Number(body.limiteMinimoConta);
-      if (isNaN(limite) || limite < 0) {
-        return NextResponse.json(
-          { error: "limiteMinimoConta deve ser maior ou igual a 0" },
-          { status: 400 }
-        );
-      }
-    }
-
     const camposBooleanos: (keyof PreferenciasNotificacao)[] = [
       'faturas',
       'limiteCartao',
       'saldoBaixo',
-      'transacoesAltas',
     ];
 
     for (const campo of camposBooleanos) {
@@ -89,7 +76,6 @@ export async function PUT(req: NextRequest) {
     const CAMPOS: (keyof PreferenciasNotificacao)[] = [
       ...camposBooleanos,
       'diasAntesVencimento',
-      'limiteMinimoConta',
     ];
     const dados: Partial<PreferenciasNotificacao> & { updatedAt: Date } = { updatedAt: new Date() };
     for (const campo of CAMPOS) {
@@ -118,9 +104,7 @@ export async function PUT(req: NextRequest) {
           faturas: true,
           limiteCartao: true,
           saldoBaixo: true,
-          transacoesAltas: false,
           diasAntesVencimento: 3,
-          limiteMinimoConta: 100,
           ...dados,
         })
         .returning();

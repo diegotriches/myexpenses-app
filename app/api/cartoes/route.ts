@@ -246,7 +246,6 @@ export async function POST(req: Request) {
         bandeira: bandeira || "",
         empresa: empresa || "",
         limite: limiteNum.toFixed(2),
-        limiteDisponivel: limiteNum.toFixed(2),
         diaFechamento: fechamentoNum ?? null,
         diaVencimento: vencimentoNum ?? null,
         ativo: ativo ?? true,

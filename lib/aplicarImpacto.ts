@@ -10,7 +10,7 @@
 
 import { cartoes, faturas, transacoes } from "@/db/schema";
 import { movimentarConta, type TransacaoBanco } from "@/lib/movimentacaoConta";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { calcularLimiteDisponivel } from "@/lib/limiteCartao";
 import { calcularFaturaDaTransacao, calcularPeriodoFatura } from "@/utils/faturaUtils";
 import { proximaFaturaNaoPaga } from "@/lib/estornoTransacao";
@@ -175,11 +175,6 @@ export async function aplicarImpactoRecorrencia(
           paga: false,
         });
       }
-
-      await tx
-        .update(cartoes)
-        .set({ limiteDisponivel: sql`CAST(${cartoes.limiteDisponivel} AS NUMERIC) - ${valor}` })
-        .where(eq(cartoes.id, cartaoId));
 
       const novoLimite = await calcularLimiteDisponivel(tx, cartao, userId);
 

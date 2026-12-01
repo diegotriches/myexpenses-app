@@ -3,12 +3,6 @@ export type BackupFrequencia = "diario" | "semanal" | "mensal" | "desativado";
 export interface Preferencias {
   id?: string;
   userId?: string;
-  tema?: "light" | "dark" | "system";
-  idioma?: string;
-  moeda?: string;
-  notificacoes?: boolean;
-  formatoData?: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
-  inicioSemana?: "domingo" | "segunda";
   backupAutomatico?: boolean;
   backupFrequencia?: BackupFrequencia;
   backupQuantidadeMaxima?: number; // 1-12, quantidade de backups automáticos mantidos
@@ -20,12 +14,6 @@ export interface Preferencias {
 }
 
 export interface AtualizarPreferenciasDTO {
-  tema?: "light" | "dark" | "system";
-  idioma?: string;
-  moeda?: string;
-  notificacoes?: boolean;
-  formatoData?: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
-  inicioSemana?: "domingo" | "segunda";
   backupAutomatico?: boolean;
   backupFrequencia?: BackupFrequencia;
   backupQuantidadeMaxima?: number;

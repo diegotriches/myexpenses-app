@@ -41,9 +41,7 @@ export interface PreferenciasNotificacao {
   faturas: boolean;
   limiteCartao: boolean;
   saldoBaixo: boolean;
-  transacoesAltas: boolean;
   diasAntesVencimento: number;
-  limiteMinimoConta: number;
 }
 
 export interface NotificacoesResponse {

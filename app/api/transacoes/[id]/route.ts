@@ -390,7 +390,6 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       const [mov] = await tx.select().from(transacoes)
         .where(and(eq(transacoes.id, id), eq(transacoes.userId, userId))).limit(1).for("update");
       if (!mov) throw new ErroFinanceiro("Transação não encontrada", 404);
-      if (mov.transferenciaId) throw new ErroFinanceiro("Esta transação faz parte de uma transferência.");
 
       if (await buscarAntecipacaoBloqueante(tx, userId, mov)) throw new ErroFinanceiro(MSG_ANTECIPACAO_EXCLUIR);
 

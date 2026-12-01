@@ -4,7 +4,7 @@
 // (débito) ou fatura + limite (crédito). Criar, editar, excluir e converter
 // passam por aqui, para aplicar e reverter serem sempre simétricos.
 
-import { and, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, or } from "drizzle-orm";
 import {
   adiantamentosFatura,
   antecipacoesParcela,
@@ -103,11 +103,6 @@ export async function aplicarImpacto(tx: TransacaoBanco, t: Transacao, userId: s
       } else {
         await tx.insert(faturas).values({ userId, cartaoId: t.cartaoId, mes, ano, total: delta.toFixed(2), paga: false });
       }
-
-      await tx
-        .update(cartoes)
-        .set({ limiteDisponivel: sql`CAST(${cartoes.limiteDisponivel} AS NUMERIC) - ${delta}` })
-        .where(eq(cartoes.id, t.cartaoId));
     }
     return;
   }
@@ -157,11 +152,6 @@ export async function reverterImpacto(tx: TransacaoBanco, t: Transacao, userId: 
           await ajustarTotalFatura(tx, fatura, novoTotal);
         }
       }
-
-      await tx
-        .update(cartoes)
-        .set({ limiteDisponivel: sql`CAST(${cartoes.limiteDisponivel} AS NUMERIC) + ${delta}` })
-        .where(eq(cartoes.id, t.cartaoId));
     }
   } else if (t.contaId) {
     await alterarSaldo(tx, userId, t.contaId, t.tipo === "entrada" ? -valor : valor);

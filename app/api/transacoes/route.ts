@@ -296,10 +296,6 @@ export async function POST(req: NextRequest) {
           } else {
             await tx.insert(faturas).values({ userId, cartaoId: Number(trans.cartaoId), mes: mesFatura, ano: anoFatura, total: valorNum.toFixed(2), paga: false });
           }
-
-          await tx.update(cartoes)
-            .set({ limiteDisponivel: sql`CAST(${cartoes.limiteDisponivel} AS NUMERIC) - ${valorNum}` })
-            .where(and(eq(cartoes.id, Number(trans.cartaoId)), eq(cartoes.userId, userId)));
         }
       } else if (trans.contaId && trans.formaPagamento !== "cartao") {
         await movimentarConta(tx, {

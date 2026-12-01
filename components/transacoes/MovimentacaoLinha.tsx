@@ -89,17 +89,11 @@ export default function MovimentacaoLinha({
   const { data: contas = [] }     = useContas();
   const fmt = useMoeda();
 
-  const isTransferencia = !!mov.transferenciaId;
   const isEstorno       = mov.tipo === "estorno";
   const creditoVisual   = mov.tipo === "entrada" || isEstorno; // verde, com sinal de mais
   const rotuloTipo      = isEstorno ? "Estorno" : "Receita";
   const riscoEstornada  = mov.totalmenteEstornada ? "line-through text-gray-400 dark:text-gray-500" : "";
   const contaAtual      = contas.find((c) => c.id === mov.contaId);
-
-  const descricaoTransferencia =
-    mov.tipo === "saida"
-      ? `Transferência enviada${contaAtual ? ` (${contaAtual.nome})` : ""}`
-      : `Transferência recebida${contaAtual ? ` (${contaAtual.nome})` : ""}`;
 
   const condicao = (() => {
     if (mov.parcelado  === true) return { label: `${mov.parcelaAtual}/${mov.parcelas}`, icon: Calendar,    color: "text-orange-600 dark:text-orange-400"  };
@@ -121,11 +115,10 @@ export default function MovimentacaoLinha({
   const CondicaoIcon       = condicao.icon;
 
   const valorExibido = fmt(mov.valor);
-  const descricaoExibida = isTransferencia ? descricaoTransferencia : mov.descricao || "(Sem descrição)";
-  const nomeContaOuCartao = isTransferencia ? null : mov.formaPagamento === "cartao" ? cartao?.nome ?? "Cartão" : contaAtual?.nome ?? null;
+  const descricaoExibida = mov.descricao || "(Sem descrição)";
+  const nomeContaOuCartao = mov.formaPagamento === "cartao" ? cartao?.nome ?? "Cartão" : contaAtual?.nome ?? null;
 
-  // Transferência não tem painel: ela nem chega a esta lista (ver pendências)
-  const temDetalhes = !isTransferencia && !!onAlternar;
+  const temDetalhes = !!onAlternar;
   const alternarPorTeclado = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
     e.preventDefault();
@@ -156,7 +149,6 @@ export default function MovimentacaoLinha({
 
   // ── Célula Conta/Cartão ───────────────────────────────────────────────────
   const renderContaOuCartaoCell = () => {
-    if (isTransferencia) return <span className="text-gray-400 dark:text-gray-600">—</span>;
     if (mov.formaPagamento === "cartao") {
       if (!cartao) return <span className="text-gray-500 dark:text-gray-400">Cartão</span>;
       const logoSrc = empresaOptions.find((e) => e.value === cartao.empresa)?.imgSrc;
@@ -201,7 +193,7 @@ export default function MovimentacaoLinha({
             {MOTIVO_BLOQUEIO}
           </div>
         )}
-        {!isTransferencia && !isEstorno && (
+        {!isEstorno && (
           <DropdownMenuItem
             onClick={onEditar}
             disabled={bloqueada}
@@ -215,7 +207,7 @@ export default function MovimentacaoLinha({
           disabled={bloqueada}
           className="cursor-pointer text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400 dark:hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Trash2 className="w-4 h-4 mr-2" />{isTransferencia ? "Excluir transferência" : "Excluir"}
+          <Trash2 className="w-4 h-4 mr-2" />Excluir
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -227,12 +219,12 @@ export default function MovimentacaoLinha({
   if (viewMode === "card") {
     const detalhes = [
       formatarDataParaExibicao(mov.data).slice(0, 5),
-      !isTransferencia ? mov.categoria : null,
+      mov.categoria,
       nomeContaOuCartao,
-      !isTransferencia && condicao.label !== "À Vista" ? condicao.label : null,
+      condicao.label !== "À Vista" ? condicao.label : null,
       estabelecimento?.nome ?? null,
     ].filter(Boolean).join(" · ");
-    const IconeLinha = isTransferencia ? ArrowLeftRight : CategoriaIconComp ?? (creditoVisual ? ArrowUpCircle : ArrowDownCircle);
+    const IconeLinha = CategoriaIconComp ?? (creditoVisual ? ArrowUpCircle : ArrowDownCircle);
     const cor = creditoVisual ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400";
 
     return (
@@ -332,14 +324,10 @@ export default function MovimentacaoLinha({
         </div>
       </td>
       <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
-        {isTransferencia ? (
-          <span className="text-gray-400 dark:text-gray-600">—</span>
-        ) : (
-          <div className="flex items-center gap-1.5 max-w-[120px]">
-            {CategoriaIconComp && <CategoriaIconComp size={15} className={`flex-shrink-0 ${creditoVisual ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`} />}
-            <span className="truncate">{mov.categoria}</span>
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 max-w-[120px]">
+          {CategoriaIconComp && <CategoriaIconComp size={15} className={`flex-shrink-0 ${creditoVisual ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`} />}
+          <span className="truncate">{mov.categoria}</span>
+        </div>
       </td>
       <td className="px-3 py-3 text-right text-sm font-semibold whitespace-nowrap">
         <span className={creditoVisual ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
@@ -347,12 +335,7 @@ export default function MovimentacaoLinha({
         </span>
       </td>
       <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
-        {isTransferencia ? (
-          <div className="flex items-center gap-1.5">
-            <ArrowLeftRight className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
-            <span className="text-blue-600 dark:text-blue-400">Transferência</span>
-          </div>
-        ) : FormaPagamentoIcon ? (
+        {FormaPagamentoIcon ? (
           <div>
             <div className="flex items-center gap-1.5">
               <FormaPagamentoIcon className={`w-4 h-4 flex-shrink-0 ${formaPagamento.color}`} />
@@ -368,14 +351,10 @@ export default function MovimentacaoLinha({
       </td>
       {colunasCompletas && (
         <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
-          {isTransferencia ? (
-            <span className="text-gray-400 dark:text-gray-600">—</span>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <CondicaoIcon className={`w-4 h-4 flex-shrink-0 ${condicao.color}`} />
-              <span>{condicao.label}</span>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5">
+            <CondicaoIcon className={`w-4 h-4 flex-shrink-0 ${condicao.color}`} />
+            <span>{condicao.label}</span>
+          </div>
         </td>
       )}
       <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
