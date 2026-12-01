@@ -322,7 +322,6 @@ export const cartoes = pgTable("cartoes", {
   diaFechamento: integer("dia_fechamento"),
   diaVencimento: integer("dia_vencimento"),
   ativo: boolean("ativo").default(true).notNull(),
-  observacoes: text("observacoes"),
   contaVinculadaId: uuid("conta_vinculada_id").references(() => contas.id, {
     onDelete: "set null",
   }),

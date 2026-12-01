@@ -194,7 +194,6 @@ export async function PUT(
       }),
 
       ...(body.ativo !== undefined && { ativo: body.ativo }),
-      ...(body.observacoes !== undefined && { observacoes: body.observacoes }),
       ...(body.ultimosDigitos !== undefined && {
         ultimosDigitos: Number(body.ultimosDigitos),
       }),

@@ -144,7 +144,6 @@ export async function POST(req: Request) {
       diaFechamento,
       diaVencimento,
       ativo,
-      observacoes,
       contaVinculadaId,
     } = body;
 
@@ -249,7 +248,6 @@ export async function POST(req: Request) {
         diaFechamento: fechamentoNum ?? null,
         diaVencimento: vencimentoNum ?? null,
         ativo: ativo ?? true,
-        observacoes: observacoes || null,
         contaVinculadaId: contaVinculadaId || null,
       })
       .returning();

@@ -16,7 +16,6 @@ export interface Cartao {
   diaVencimento: number | null;    // 1-31
   bandeira: string;
   empresa: string;
-  observacoes: string | null;
   contaVinculadaId: string | null;
   ativo: boolean;
   createdAt: string | Date;
@@ -52,7 +51,6 @@ export interface CreateCartaoDTO {
   diaVencimento?: number | null;
   bandeira?: string;
   empresa?: string;
-  observacoes?: string | null;
   contaVinculadaId?: string | null;
   ativo?: boolean;
 }
@@ -68,7 +66,6 @@ export interface UpdateCartaoDTO {
   diaVencimento?: number | null;
   bandeira?: string;
   empresa?: string;
-  observacoes?: string | null;
   contaVinculadaId?: string | null;
   ativo?: boolean;
 }

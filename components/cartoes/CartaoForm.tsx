@@ -10,7 +10,6 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { Button }   from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 import { Cartao, CreateCartaoDTO, UpdateCartaoDTO } from "@/types/cartao";
@@ -38,7 +37,6 @@ interface FormCartao {
   diaFechamento: string;
   diaVencimento: string;
   ativo: boolean;
-  observacoes: string;
   contaVinculadaId: string;
 }
 
@@ -55,7 +53,7 @@ export default function CartaoForm({ initialValues, onSubmit, onCancel }: Props)
   const [form, setForm] = useState<FormCartao>({
     nome: "", tipo: "credito", bandeira: "", empresa: "",
     limite: "", diaFechamento: "", diaVencimento: "", ativo: true,
-    observacoes: "", contaVinculadaId: "none",
+    contaVinculadaId: "none",
   });
 
   const [empresaPickerAberto,  setEmpresaPickerAberto]  = useState(false);
@@ -78,7 +76,7 @@ export default function CartaoForm({ initialValues, onSubmit, onCancel }: Props)
         limite: initialValues.limite ? Number(initialValues.limite).toFixed(2) : "",
         diaFechamento: initialValues.diaFechamento?.toString() ?? "",
         diaVencimento: initialValues.diaVencimento?.toString() ?? "",
-        ativo: initialValues.ativo, observacoes: initialValues.observacoes ?? "",
+        ativo: initialValues.ativo,
         contaVinculadaId: initialValues.contaVinculadaId ?? "none",
       });
       setLimitDigitos(limiteInicial);
@@ -155,7 +153,7 @@ export default function CartaoForm({ initialValues, onSubmit, onCancel }: Props)
       limite: form.tipo === "credito" ? Number(form.limite) : 0,
       diaFechamento: form.tipo === "credito" ? Number(form.diaFechamento) : null,
       diaVencimento: form.tipo === "credito" ? Number(form.diaVencimento) : null,
-      ativo: form.ativo, observacoes: form.observacoes || null,
+      ativo: form.ativo,
       contaVinculadaId: form.tipo === "credito" ? null : form.contaVinculadaId === "none" ? null : form.contaVinculadaId,
     });
   }
@@ -363,23 +361,6 @@ export default function CartaoForm({ initialValues, onSubmit, onCancel }: Props)
           </Alert>
         </div>
       )}
-
-      {/* ── OBSERVAÇÕES ── */}
-      <details className="group">
-        <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2 select-none">
-          Observações
-          <span className="text-xs text-gray-400 font-normal">(opcional)</span>
-          <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
-        </summary>
-        <div className="mt-2">
-          <Textarea
-            placeholder="Informações adicionais, lembretes, regras do cartão, etc."
-            value={form.observacoes}
-            onChange={(e) => handleChange("observacoes", e.target.value)}
-            className="min-h-[72px] resize-none"
-          />
-        </div>
-      </details>
 
       {/* ── BOTÕES ── */}
       <div className="pt-1 flex gap-3">
