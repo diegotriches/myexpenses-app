@@ -10,11 +10,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import BancoPickerModal from "@/components/contas/BancoPickerModal";
 import { Conta, CreateContaDTO, UpdateContaDTO } from "@/types/conta";
 import { empresaOptions } from "@/utils/cartaoOptions";
-import { AlertCircle, Info, Lock, Building2 } from "lucide-react";
+import { AlertCircle, Lock, Building2, ChevronRight } from "lucide-react";
 import Image from "next/image";
 
 interface Props {
@@ -187,12 +186,15 @@ export default function ContaModal({
   // Busca dados do banco selecionado
   const bancoSelecionado = empresaOptions.find((b) => b.value === form.banco);
 
-  const temErros = Object.keys(errors).length > 0;
+  // Erro corrigido fica com valor undefined (a chave continua): conta só os que têm texto.
+  // Contar as chaves deixava "Adicionar" desabilitado depois do primeiro erro.
+  const temErros = Object.values(errors).some(Boolean);
 
   return (
     <>
       <Dialog open={open} onOpenChange={handleDialogChange}>
-        <DialogContent className="w-full max-w-lg h-[100dvh] md:h-auto md:max-h-[85vh] flex flex-col p-0 gap-0 dark:bg-gray-900 dark:border-gray-800 md:rounded-lg rounded-none">
+        {/* Do tamanho do conteúdo também no celular: são só três campos */}
+        <DialogContent className="w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] flex flex-col p-0 gap-0 dark:bg-gray-900 dark:border-gray-800 rounded-lg">
           {/* Header */}
           <DialogHeader className="flex-shrink-0 px-4 pt-4 pb-3 border-b dark:border-gray-800">
             <DialogTitle className="text-base font-semibold text-gray-900 dark:text-white">
@@ -203,23 +205,10 @@ export default function ContaModal({
             </p>
           </DialogHeader>
 
-          {/* Form - Scrollable */}
-          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-4">
-            {/* Alert Informativo - Apenas na edição */}
-            {isEdit && (
-              <Alert className="bg-blue-50 border-blue-200 dark:bg-blue-950/20 dark:border-blue-800 py-2">
-                <Info className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                <AlertTitle className="text-xs font-medium text-blue-900 dark:text-blue-100">
-                  Saldo Inicial não pode ser alterado
-                </AlertTitle>
-                <AlertDescription className="text-[11px] text-blue-800 dark:text-blue-300 mt-1">
-                  Use o botão &quot;Ajustar Saldo&quot; no card da conta para correções.
-                </AlertDescription>
-              </Alert>
-            )}
-
+          {/* Form: nome e banco lado a lado a partir de 640 px; saldo na linha de baixo */}
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4 content-start">
             {/* Nome da Conta */}
-            <div className="space-y-2">
+            <div className="space-y-1.5 min-w-0">
               <Label htmlFor="nome" className="text-sm font-medium text-gray-900 dark:text-white">
                 Nome da Conta
               </Label>
@@ -228,11 +217,11 @@ export default function ContaModal({
                 value={form.nome}
                 onChange={(e) => handleChange("nome", e.target.value)}
                 placeholder="Ex: Nubank, PicPay, Carteira"
-                className={
+                className={`h-10 ${
                   errors.nome
                     ? "border-red-500 dark:border-red-500"
                     : "dark:bg-gray-800 dark:border-gray-700 dark:text-white"
-                }
+                }`}
               />
               {errors.nome && (
                 <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
@@ -242,102 +231,92 @@ export default function ContaModal({
               )}
             </div>
 
-            {/* Banco/Instituição */}
-            <div className="space-y-2">
+            {/* Banco/Instituição: o logo fica dentro do botão de seleção */}
+            <div className="space-y-1.5 min-w-0">
               <Label className="text-sm font-medium text-gray-900 dark:text-white">
                 Banco/Instituição
               </Label>
-              
-              <div className="flex items-center gap-3">
-                {/* Preview do banco */}
-                <div className="w-12 h-12 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0 overflow-hidden">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBancoPickerOpen(true)}
+                className="w-full h-10 justify-start gap-2 px-2.5 text-left font-normal dark:bg-gray-800 dark:border-gray-700 dark:hover:bg-gray-700"
+              >
+                <span className="w-6 h-6 rounded-md bg-gray-100 dark:bg-gray-700 flex items-center justify-center flex-shrink-0 overflow-hidden">
                   {bancoSelecionado?.imgSrc ? (
                     <Image
                       src={bancoSelecionado.imgSrc}
-                      alt={bancoSelecionado.label}
-                      width={40}
-                      height={40}
+                      alt=""
+                      width={24}
+                      height={24}
                       className="object-contain"
                     />
                   ) : (
-                    <Building2 size={24} className="text-gray-400 dark:text-gray-600" />
+                    <Building2 size={14} className="text-gray-400 dark:text-gray-500" />
                   )}
-                </div>
-
-                {/* Botão selecionar */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setBancoPickerOpen(true)}
-                  className="flex-1 justify-start text-left dark:bg-gray-800 dark:border-gray-700 dark:hover:bg-gray-700"
-                >
-                  {bancoSelecionado ? bancoSelecionado.label : "Selecionar Banco"}
-                </Button>
-              </div>
-              
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Escolha a instituição financeira
-              </p>
-            </div>
-
-            {/* Saldo Inicial */}
-            <div className="space-y-2">
-              <Label htmlFor="saldo" className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
-                Saldo Inicial
-                {isEdit && <Lock className="h-3 w-3 text-gray-400 dark:text-gray-600" />}
-              </Label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 text-lg font-medium">
-                  R$
                 </span>
-                <Input
-                  id="saldo"
-                  type="text"
-                  inputMode="numeric"
-                  value={isEdit ? "—" : formatarValorCalculadora(digitosValor)}
-                  onChange={handleValorChange}
-                  placeholder="0,00"
-                  disabled={isEdit}
-                  className={`pl-12 text-lg font-medium ${
-                    errors.saldoInicial
-                      ? "border-red-500 dark:border-red-500"
-                      : isEdit
-                      ? "bg-gray-100 dark:bg-gray-800 cursor-not-allowed opacity-60"
-                      : "dark:bg-gray-800 dark:border-gray-700"
-                  } dark:text-white`}
-                />
-              </div>
-              {errors.saldoInicial && (
-                <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
-                  <AlertCircle size={12} />
-                  <span>{errors.saldoInicial}</span>
-                </div>
-              )}
-              {!isEdit && (
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Digite o valor sem vírgula ou ponto
-                </p>
-              )}
+                <span className={`flex-1 truncate ${bancoSelecionado ? "" : "text-gray-500 dark:text-gray-400"}`}>
+                  {bancoSelecionado ? bancoSelecionado.label : "Selecionar banco"}
+                </span>
+                <ChevronRight className="h-4 w-4 text-gray-400 flex-shrink-0" />
+              </Button>
             </div>
 
-            {/* Espaçamento extra */}
-            <div className="h-2" />
+            {/* Saldo Inicial: na edição não muda (correções pelo "Ajustar saldo" do card) */}
+            <div className="space-y-1.5 min-w-0">
+              <Label htmlFor="saldo" className="flex items-center gap-1.5 text-sm font-medium text-gray-900 dark:text-white">
+                Saldo Inicial
+                {isEdit && <Lock className="h-3 w-3 text-gray-400 dark:text-gray-500" />}
+              </Label>
+              {isEdit ? (
+                <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug">
+                  Não pode ser alterado. Use &quot;Ajustar saldo&quot; no card da conta.
+                </p>
+              ) : (
+                <>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 text-sm font-medium">
+                      R$
+                    </span>
+                    <Input
+                      id="saldo"
+                      type="text"
+                      inputMode="numeric"
+                      value={formatarValorCalculadora(digitosValor)}
+                      onChange={handleValorChange}
+                      placeholder="0,00"
+                      className={`h-10 pl-10 font-medium ${
+                        errors.saldoInicial
+                          ? "border-red-500 dark:border-red-500"
+                          : "dark:bg-gray-800 dark:border-gray-700"
+                      } dark:text-white`}
+                    />
+                  </div>
+                  {errors.saldoInicial && (
+                    <div className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
+                      <AlertCircle size={12} />
+                      <span>{errors.saldoInicial}</span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           {/* Footer - Botões lado a lado */}
-          <div className="flex-shrink-0 flex gap-2 px-4 py-3 border-t dark:border-gray-800 bg-background dark:bg-gray-900 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+          <div className="flex-shrink-0 flex gap-2 px-4 py-3 border-t dark:border-gray-800 bg-background dark:bg-gray-900">
             <Button
               type="button"
               variant="outline"
               onClick={handleCancel}
-              className="flex-1 h-12 text-sm font-medium touch-manipulation dark:border-gray-700 dark:hover:bg-gray-800"
+              className="flex-1 h-11 sm:h-10 text-sm font-medium touch-manipulation dark:border-gray-700 dark:hover:bg-gray-800"
             >
               Cancelar
             </Button>
             <Button
               onClick={handleSubmit}
               disabled={temErros}
-              className="flex-1 h-12 text-sm font-semibold touch-manipulation bg-blue-700 text-white hover:bg-blue-900"
+              className="flex-1 h-11 sm:h-10 text-sm font-semibold touch-manipulation bg-blue-700 text-white hover:bg-blue-900"
             >
               {isEdit ? "Salvar" : "Adicionar"}
             </Button>
