@@ -6,6 +6,8 @@ import { eq, and, gte, sql, inArray } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { respostaDeErro } from "@/lib/rota";
 import { formatarMoeda } from "@/utils/formatadores";
+import { hojeBrt } from "@/utils/aplicacaoSimulacao";
+import { diasAteData, formatarDataParaExibicao, isoDoDia } from "@/utils/dateUtils";
 
 // ── Helper ────────────────────────────────────────────────────────────────────
 
@@ -83,7 +85,7 @@ export async function POST() {
         .returning();
     }
 
-    const hoje = new Date();
+    const hoje = hojeBrt(); // AAAA-MM-DD em Brasília, independente do fuso do servidor
 
     // ── 1. Faturas ────────────────────────────────────────────────────────────
     if (prefs.faturas) {
@@ -99,8 +101,10 @@ export async function POST() {
           .where(and(eq(faturas.cartaoId, cartao.id), eq(faturas.paga, false)));
 
         for (const fatura of faturasNaoPagas) {
-          const vencimento    = new Date(fatura.ano, fatura.mes - 1, cartao.diaVencimento || 15);
-          const diasRestantes = Math.ceil((vencimento.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+          // Vencimento limitado ao último dia do mês (dia 31 em fevereiro = 28/29), como em Cartões
+          const ultimoDia     = new Date(Date.UTC(fatura.ano, fatura.mes, 0)).getUTCDate();
+          const vencimento    = isoDoDia(fatura.ano, fatura.mes, Math.min(cartao.diaVencimento || 15, ultimoDia));
+          const diasRestantes = diasAteData(hoje, vencimento);
           const metadataFatura = {
             cartaoId: String(cartao.id),
             mes:      String(fatura.mes),
@@ -125,7 +129,7 @@ export async function POST() {
               await db.insert(notificacoes).values({
                 userId, tipo: "FATURA_PROXIMA_VENCIMENTO", severidade: "warning",
                 titulo:   `Fatura ${cartao.nome} vence em ${diasRestantes} ${diasRestantes === 1 ? "dia" : "dias"}`,
-                mensagem: `Vencimento: ${vencimento.toLocaleDateString("pt-BR")}. Valor: ${formatarMoeda(Number(fatura.total))}`,
+                mensagem: `Vencimento: ${formatarDataParaExibicao(vencimento)}. Valor: ${formatarMoeda(Number(fatura.total))}`,
                 link: linkFatura, metadata: metadataFatura,
               });
               notificacoesCriadas++;

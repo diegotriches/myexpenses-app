@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
     const dadosPorMes = meses.map(({ ano: anoMes, mes }) => {
       const transacoesDoMes = todasTransacoes.filter((t) => {
         const dataT = new Date(t.data);
-        return dataT.getMonth() + 1 === mes && dataT.getFullYear() === anoMes;
+        return dataT.getUTCMonth() + 1 === mes && dataT.getUTCFullYear() === anoMes;
       });
 
       let receitas = 0;

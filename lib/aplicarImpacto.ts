@@ -88,8 +88,8 @@ export async function aplicarImpactoRecorrencia(
 ): Promise<AlertaImpacto | null> {
   const { userId, tipo, valor, data, formaPagamento, contaId, cartaoId } = p;
 
-  // Data local em YYYY-MM-DD (mesma data da ocorrência, sem virada de fuso)
-  const dataISO = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}-${String(data.getDate()).padStart(2, "0")}`;
+  // A ocorrência é meia-noite UTC do dia (dataUtc), então o dia é o da data em UTC
+  const dataISO = data.toISOString().slice(0, 10);
   const descricaoBase = p.descricao?.trim() || "Recorrência";
 
   // ── Cartão ────────────────────────────────────────────────────────────────

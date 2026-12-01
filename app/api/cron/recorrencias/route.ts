@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { aplicarImpactoRecorrencia } from "@/lib/aplicarImpacto";
 import { textoDoErro } from "@/utils/erro";
+import { dataUtc } from "@/utils/dateUtils";
 import {
   notificarImpactoRecorrencia,
   notificarErroRecorrencia,
@@ -31,10 +32,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
   }
 
-  const hoje = new Date();
-  const anoAtual = hoje.getFullYear();
-  const mesAtual = hoje.getMonth() + 1;
-  const diaAtual = hoje.getDate();
+  // "Hoje" em Brasília, independente do fuso do servidor
+  const [anoAtual, mesAtual, diaAtual] = hojeBrt().split("-").map(Number);
 
   const ativas = await db
     .select()
@@ -72,7 +71,7 @@ export async function GET(req: NextRequest) {
       }
 
       const valor = Number(rec.valor);
-      const dataTransacao = new Date(anoAtual, mesAtual - 1, diaAlvo);
+      const dataTransacao = dataUtc(anoAtual, mesAtual, diaAlvo); // meia-noite UTC, como o resto do app
 
       // Transação, impacto e contador juntos: falha em qualquer um não deixa
       // a ocorrência pela metade, e o cron pode tentar de novo

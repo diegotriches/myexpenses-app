@@ -90,3 +90,28 @@ export function adicionarMeses(data: Date, meses: number): Date {
   resultado.setUTCDate(Math.min(diaOriginal, ultimoDia));
   return resultado;
 }
+
+// ── Datas em UTC, independentes do fuso do servidor ─────────────────────────
+// As datas de lançamento são gravadas à meia-noite UTC do dia. Nunca monte limites
+// com new Date(ano, mes - 1, dia): isso usa o fuso do processo (UTC na Vercel,
+// Brasília no computador) e, fora de UTC, o dia 1º cai no mês anterior.
+
+/** Meia-noite UTC do dia (mês 1-12; dia ou mês fora da faixa transbordam, como no Date.UTC) */
+export function dataUtc(ano: number, mes: number, dia: number): Date {
+  return new Date(Date.UTC(ano, mes - 1, dia));
+}
+
+/** "AAAA-MM-DD" do dia (mesmas regras de `dataUtc`) */
+export function isoDoDia(ano: number, mes: number, dia: number): string {
+  return dataUtc(ano, mes, dia).toISOString().slice(0, 10);
+}
+
+/** Mês (1-12) como intervalo [inicio, fimExclusivo); `mesesAntes` amplia o início */
+export function intervaloMesUtc(ano: number, mes: number, mesesAntes = 0): { inicio: Date; fimExclusivo: Date } {
+  return { inicio: dataUtc(ano, mes - mesesAntes, 1), fimExclusivo: dataUtc(ano, mes + 1, 1) };
+}
+
+/** Dias de `deIso` até `ateIso` (negativo se já passou), entre datas "AAAA-MM-DD" */
+export function diasAteData(deIso: string, ateIso: string): number {
+  return Math.round((Date.parse(`${ateIso}T00:00:00Z`) - Date.parse(`${deIso}T00:00:00Z`)) / 86_400_000);
+}

@@ -16,11 +16,11 @@ export interface IntervaloAno {
   ehAnoVigente: boolean;
   /** Último mês exibido (1-12): mês atual no ano vigente, 12 nos anos passados */
   mesFinal: number;
-  /** 1º de janeiro, 00:00 */
+  /** 1º de janeiro, 00:00 UTC */
   inicio: Date;
-  /** Último dia de `mesFinal`, 23:59:59.999 */
+  /** Último dia de `mesFinal`, 23:59:59.999 UTC */
   fim: Date;
-  /** 31 de dezembro, 23:59:59.999 (usado em projeções do ano todo) */
+  /** 31 de dezembro, 23:59:59.999 UTC (usado em projeções do ano todo) */
   fimAno: Date;
   /** Meses exibidos, em ordem: [{ano, mes: 1}, ..., {ano, mes: mesFinal}] */
   meses: { ano: number; mes: number }[];
@@ -42,9 +42,10 @@ export function calcularIntervaloAno(ano: number, hoje: Date = hojeBrtDate()): I
     ano,
     ehAnoVigente,
     mesFinal,
-    inicio: new Date(ano, 0, 1),
-    fim: new Date(ano, mesFinal, 0, 23, 59, 59, 999),
-    fimAno: new Date(ano, 11, 31, 23, 59, 59, 999),
+    // Em UTC, como as datas de lançamento são gravadas (meia-noite UTC do dia)
+    inicio: new Date(Date.UTC(ano, 0, 1)),
+    fim: new Date(Date.UTC(ano, mesFinal, 0, 23, 59, 59, 999)),
+    fimAno: new Date(Date.UTC(ano, 11, 31, 23, 59, 59, 999)),
     meses,
     chaveInicio: ano * 12 + 1,
     chaveFim: ano * 12 + mesFinal,

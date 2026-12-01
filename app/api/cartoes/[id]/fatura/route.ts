@@ -11,6 +11,7 @@ import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { calcularDataVencimento, valorNaFatura } from "@/utils/faturaUtils";
 import { respostaDeErro } from "@/lib/rota";
 import { formatarMoeda } from "@/utils/formatadores";
+import { dataUtc, isoDoDia } from "@/utils/dateUtils";
 
 // ── GET ───────────────────────────────────────────────────────────────────────
 export async function GET(
@@ -152,8 +153,8 @@ export async function GET(
       },
       periodo: {
         inicio:    inicio.toISOString().split("T")[0],
-        fim:       new Date(ano, mes - 1, diaFim - 1, 23, 59, 59).toISOString().split("T")[0],
-        descricao: `${inicio.toLocaleDateString("pt-BR")} - ${new Date(ano, mes - 1, diaFim - 1).toLocaleDateString("pt-BR")}`,
+        fim:       isoDoDia(ano, mes, diaFim - 1),
+        descricao: `${inicio.toLocaleDateString("pt-BR", { timeZone: "UTC" })} - ${dataUtc(ano, mes, diaFim - 1).toLocaleDateString("pt-BR", { timeZone: "UTC" })}`,
       },
       transacoes:      transacoesDoMes.map(t => ({ ...t, valor: Number(t.valor), totalmenteEstornada: estornadas.has(t.id) })),
       porCategoria,
@@ -313,8 +314,8 @@ export async function POST(
       },
       periodo: {
         inicio:    inicio.toISOString().split("T")[0],
-        fim:       new Date(ano, mes - 1, diaFim - 1, 23, 59, 59).toISOString().split("T")[0],
-        descricao: `${inicio.toLocaleDateString("pt-BR")} - ${new Date(ano, mes - 1, diaFim - 1).toLocaleDateString("pt-BR")}`,
+        fim:       isoDoDia(ano, mes, diaFim - 1),
+        descricao: `${inicio.toLocaleDateString("pt-BR", { timeZone: "UTC" })} - ${dataUtc(ano, mes, diaFim - 1).toLocaleDateString("pt-BR", { timeZone: "UTC" })}`,
       },
       transacoes:      transacoesDoMes.map(t => ({ ...t, valor: Number(t.valor) })),
       porCategoria,
@@ -435,8 +436,8 @@ export async function DELETE(
       },
       periodo: {
         inicio:    inicio.toISOString().split("T")[0],
-        fim:       new Date(ano, mes - 1, diaFim - 1, 23, 59, 59).toISOString().split("T")[0],
-        descricao: `${inicio.toLocaleDateString("pt-BR")} - ${new Date(ano, mes - 1, diaFim - 1).toLocaleDateString("pt-BR")}`,
+        fim:       isoDoDia(ano, mes, diaFim - 1),
+        descricao: `${inicio.toLocaleDateString("pt-BR", { timeZone: "UTC" })} - ${dataUtc(ano, mes, diaFim - 1).toLocaleDateString("pt-BR", { timeZone: "UTC" })}`,
       },
       transacoes:      transacoesDoMes.map(t => ({ ...t, valor: Number(t.valor) })),
       porCategoria,

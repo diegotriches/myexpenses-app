@@ -11,6 +11,7 @@ import { aplicarImpactoRecorrencia } from "@/lib/aplicarImpacto";
 import { notificarImpactoRecorrencia } from "@/lib/notificarRecorrencia";
 import { respostaDeErro } from "@/lib/rota";
 import { lerDescricao } from "@/lib/validators/financeiro";
+import { dataUtc } from "@/utils/dateUtils";
 
 export async function GET() {
   const userId = await getUserId();
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
   const mesInicio = Number(mesStr); // 1-12
   const diaInicio = Number(diaStr);
 
-  const dataInicio = new Date(anoInicio, mesInicio - 1, diaInicio);
+  const dataInicio = dataUtc(anoInicio, mesInicio, diaInicio); // meia-noite UTC, como o resto do app
   const diaDoMes = diaInicio;
 
   const ehHoje = String(data).slice(0, 10) === hojeBrt();

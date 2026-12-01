@@ -5,6 +5,7 @@ import { and, gte, lt, eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { calcularFaturaDaTransacao } from "@/utils/faturaUtils";
 import { respostaDeErro } from "@/lib/rota";
+import { intervaloMesUtc } from "@/utils/dateUtils";
 
 /**
  * GET /api/dashboard?mes=1&ano=2026
@@ -48,9 +49,9 @@ export async function GET(req: NextRequest) {
     // Calcular período — amplia o início para pegar o mês anterior inteiro,
     // necessário porque compras de cartão no mês anterior podem pertencer
     // à fatura do mês atual (depende do diaFechamento de cada cartão)
-    const inicioMes = new Date(ano, mes - 1, 1);
-    const fimMes = new Date(ano, mes, 1);
-    const inicioMesAnterior = new Date(ano, mes - 2, 1); // amplia a busca
+    // Em UTC, como as datas são gravadas (o fuso do servidor não pode mudar o mês)
+    const { inicio: inicioMes, fimExclusivo: fimMes } = intervaloMesUtc(ano, mes);
+    const { inicio: inicioMesAnterior } = intervaloMesUtc(ano, mes, 1); // amplia a busca
 
     // 🔐 Buscar todas as transações do período do usuário
     const todas = await db

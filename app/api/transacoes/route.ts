@@ -10,6 +10,8 @@ import { ErroFinanceiro, movimentarConta } from "@/lib/movimentacaoConta";
 import { garantirDono } from "@/lib/garantirDono";
 import { calcularFaturaDaTransacao } from "@/utils/faturaUtils";
 import { calcularIntervaloAno, lerAnoDaRequisicao } from "@/utils/periodoAno";
+import { intervaloMesUtc } from "@/utils/dateUtils";
+import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { respostaDeErro } from "@/lib/rota";
 import { lerDescricao } from "@/lib/validators/financeiro";
 import { totalOriginalParcelamento, type AntecipacaoDoParcelamento } from "@/utils/detalhesMovimentacao";
@@ -30,8 +32,8 @@ export async function GET(req: NextRequest) {
     if (ano && mes) {
       const anoNum    = parseInt(ano);
       const mesNum    = parseInt(mes);
-      const inicioMes = new Date(anoNum, mesNum - 1, 1);
-      const fimMes    = new Date(anoNum, mesNum, 1);
+      // Em UTC, como as datas são gravadas (o fuso do servidor não pode mudar o mês)
+      const { inicio: inicioMes, fimExclusivo: fimMes } = intervaloMesUtc(anoNum, mesNum);
       filtros.push(sql`${transacoes.data} >= ${inicioMes} AND ${transacoes.data} < ${fimMes}`);
     } else if (anoCompleto) {
       // Ano inteiro (dashboard): de janeiro até o mês atual no ano vigente,
@@ -43,10 +45,9 @@ export async function GET(req: NextRequest) {
     } else if (periodoMeses) {
       const numMeses = parseInt(periodoMeses);
       if (!isNaN(numMeses) && numMeses > 0 && numMeses <= 24) {
-        const hoje = new Date();
-        const inicioPeriodo = new Date(hoje.getFullYear(), hoje.getMonth() - numMeses + 1, 1);
-        const fimPeriodo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0, 23, 59, 59, 999);
-        filtros.push(sql`${transacoes.data} >= ${inicioPeriodo} AND ${transacoes.data} <= ${fimPeriodo}`);
+        const [anoHoje, mesHoje] = hojeBrt().split("-").map(Number);
+        const { inicio, fimExclusivo } = intervaloMesUtc(anoHoje, mesHoje, numMeses - 1);
+        filtros.push(sql`${transacoes.data} >= ${inicio} AND ${transacoes.data} < ${fimExclusivo}`);
       }
     }
 

@@ -7,6 +7,8 @@ import { eq, and } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { garantirDono } from "@/lib/garantirDono";
 import { calcularFaturaDaTransacao } from "@/utils/faturaUtils";
+import { hojeBrt } from "@/utils/aplicacaoSimulacao";
+import { isoDoDia } from "@/utils/dateUtils";
 import { respostaDeErro } from "@/lib/rota";
 
 // ============================================
@@ -20,10 +22,9 @@ export async function GET() {
       return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
     }
 
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0); // ✅ normaliza hora para comparações de data
-    const anoAtual = hoje.getFullYear();
-    const mesAtual = hoje.getMonth() + 1;
+    // "Hoje" em Brasília (AAAA-MM-DD), independente do fuso do servidor
+    const hoje = hojeBrt();
+    const [anoAtual, mesAtual] = hoje.split("-").map(Number);
 
     const listaCartoes = await db
       .select()
@@ -82,12 +83,8 @@ export async function GET() {
           ).getDate();
           const diaVenc = Math.min(diaVencimento, ultimoDiaDoMes);
 
-          const vencimento = new Date(faturaAtual.ano, faturaAtual.mes - 1, diaVenc);
-          vencimento.setHours(0, 0, 0, 0); // ✅ normaliza para comparação correta
-
-          // ✅ CORRIGIDO: hoje já está normalizado (setHours acima)
-          // Sem normalização, hoje > vencimento poderia ser true no próprio dia
-          // do vencimento (hora atual > 00:00), marcando como ATRASADA indevidamente
+          // Datas AAAA-MM-DD: no próprio dia do vencimento ainda não está atrasada
+          const vencimento = isoDoDia(faturaAtual.ano, faturaAtual.mes, diaVenc);
           let status: "PAGA" | "EM_ABERTO" | "ATRASADA";
 
           if (faturaAtual.paga) {
@@ -103,7 +100,7 @@ export async function GET() {
             mes: faturaAtual.mes,
             total: Number(faturaAtual.total),
             paga: faturaAtual.paga,
-            dataVencimento: vencimento.toISOString().split("T")[0],
+            dataVencimento: vencimento,
             status,
           };
         }
