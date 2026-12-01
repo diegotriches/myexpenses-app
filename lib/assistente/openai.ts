@@ -64,6 +64,7 @@ export async function responderComGpt(ctx: ContextoResposta): Promise<UsoTokens>
         const r = argumentos === null
           ? { ok: false as const, erro: "argumentos em JSON inválido" }
           : await executarFerramenta(ctx.userId, pedido.name, argumentos);
+        if (r.ok && r.evento) ctx.emitir(r.evento);
         entrada.push({
           type: "function_call_output",
           call_id: pedido.call_id,

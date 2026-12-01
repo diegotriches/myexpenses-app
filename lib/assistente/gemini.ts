@@ -60,6 +60,7 @@ export async function responderComGemini(ctx: ContextoResposta): Promise<UsoToke
         const nome = pedido.name ?? "";
         ctx.emitir({ tipo: "consulta", rotulo: rotuloDaFerramenta(nome) });
         const r = await executarFerramenta(ctx.userId, nome, pedido.args ?? {});
+        if (r.ok && r.evento) ctx.emitir(r.evento);
         respostas.push({
           functionResponse: { id: pedido.id, name: nome, response: r.ok ? { resultado: r.resultado } : { erro: r.erro } },
         });

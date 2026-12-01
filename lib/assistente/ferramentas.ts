@@ -2,20 +2,28 @@
 //
 // Ferramentas que o assistente com IA pode pedir. Todas só LEEM e sempre com o
 // userId da sessão: o modelo escolhe a ferramenta e os filtros, nunca de quem são
-// os dados. Os parâmetros vêm do modelo e são validados com Zod antes de executar.
+// os dados. A única "ação", propor_movimentacao, também não grava: confere e
+// resolve os nomes e devolve um evento "proposta" para a tela, onde só o clique do
+// usuário em Confirmar grava (pela rota normal, POST /api/transacoes). Os parâmetros vêm do modelo e são validados com Zod antes de executar.
 // As definições (nome, descrição, parâmetros em JSON Schema) servem a qualquer
 // provedor; cada adaptador só converte para o formato da sua API.
 
 import { z } from "zod";
+import { randomUUID } from "crypto";
 import { and, asc, eq, gte, lte, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  aplicacoes, cartoes, contas, estabelecimentos, faturas, operacoesRv, proventosRv, transacoes,
+  aplicacoes, cartoes, categorias, contas, estabelecimentos, faturas, operacoesRv, proventosRv, transacoes,
 } from "@/db/schema";
 import { cotacoesDoUsuario } from "@/lib/cotacoes/cotacoesDoUsuario";
 import { resumirCarteira, type OperacaoRv } from "@/utils/rendaVariavelUtils";
 import { descreverRentabilidade } from "@/utils/tesouroUtils";
 import { nomeCompletoAplicacao } from "@/utils/tipoAplicacao";
+import { hojeBrt } from "@/utils/aplicacaoSimulacao";
+import { formatarMoeda } from "@/utils/formatadores";
+import { lerDescricao, MAX_DESCRICAO } from "@/lib/validators/financeiro";
+import { buscarPorNome, type PropostaMovimentacao } from "@/utils/propostaMovimentacao";
+import type { EventoAssistente } from "@/utils/assistenteIa";
 
 export interface DefinicaoFerramenta {
   name: string;
@@ -82,6 +90,33 @@ export const FERRAMENTAS: DefinicaoFerramenta[] = [
     description: "Renda fixa ativa (principal, valor bruto confirmado na última atualização de rendimentos, rentabilidade, vencimento) e carteira de renda variável (quantidade, preço médio, valor de mercado pela última cotação, resultado), com proventos recebidos por ano.",
     parameters: { type: "object", properties: {} },
   },
+  {
+    name: "listar_cadastros",
+    rotulo: "Consultando seus cadastros",
+    description: "Categorias (de despesa e de receita), contas ativas, cartões ativos (crédito ou débito) e estabelecimentos do usuário. Use antes de propor uma movimentação, para escolher nomes que existem.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "propor_movimentacao",
+    rotulo: "Preparando a movimentação",
+    description: "Prepara uma despesa ou receita para o usuário CONFIRMAR num cartão na tela. Não grava nada: só o clique do usuário em Confirmar grava. Use quando ele pedir para lançar/registrar/anotar um gasto ou uma receita. Despesa à vista (dinheiro, PIX, débito) ou no cartão de crédito, parcelada ou não; receita só em dinheiro ou PIX, numa conta. Valor = total da compra (parcelada: o total, não a parcela). Se faltar algo que você não consegue deduzir (valor, conta ou cartão quando há mais de um), pergunte antes. Para corrigir uma proposta, chame de novo com os dados certos.",
+    parameters: {
+      type: "object",
+      properties: {
+        tipo: { type: "string", enum: ["saida", "entrada"], description: "saida = despesa; entrada = receita" },
+        descricao: { type: "string", description: `Texto curto do lançamento (até ${MAX_DESCRICAO} caracteres), ex.: 'Almoço iFood'` },
+        valor: { type: "number", description: "Valor total em reais, positivo" },
+        data: { type: "string", description: "AAAA-MM-DD; sem data = hoje" },
+        categoria: { type: "string", description: "Nome de uma categoria do usuário do mesmo tipo" },
+        formaPagamento: { type: "string", enum: ["dinheiro", "pix", "cartao"], description: "cartao = crédito ou débito (informe o cartão)" },
+        conta: { type: "string", description: "Nome da conta (dinheiro ou PIX); dispensável se ele tiver só uma" },
+        cartao: { type: "string", description: "Nome do cartão (forma cartao); dispensável se ele tiver só um" },
+        parcelas: { type: "integer", minimum: 1, maximum: 48, description: "Só no cartão de crédito; 1 ou ausente = à vista" },
+        estabelecimento: { type: "string", description: "Opcional: nome de um estabelecimento cadastrado" },
+      },
+      required: ["tipo", "descricao", "valor", "categoria", "formaPagamento"],
+    },
+  },
 ];
 
 const ROTULOS = new Map(FERRAMENTAS.map((f) => [f.name, f.rotulo]));
@@ -101,10 +136,26 @@ const ESQUEMAS = {
   listar_faturas: z.object({ situacao: z.enum(["abertas", "pagas", "todas"]).default("abertas"), cartao: z.string().max(100).optional() }),
   saldos_contas: z.object({}),
   resumo_investimentos: z.object({}),
+  listar_cadastros: z.object({}),
+  propor_movimentacao: z.object({
+    tipo: z.enum(["saida", "entrada"]),
+    descricao: z.string(),
+    valor: z.number().positive().max(10_000_000),
+    data: dataIso.optional(),
+    categoria: z.string().min(1).max(100),
+    formaPagamento: z.enum(["dinheiro", "pix", "cartao"]),
+    conta: z.string().max(150).optional(),
+    cartao: z.string().max(150).optional(),
+    parcelas: z.number().int().min(1).max(48).optional(),
+    estabelecimento: z.string().max(150).optional(),
+  }),
 };
 type NomeFerramenta = keyof typeof ESQUEMAS;
 
-export type ResultadoFerramenta = { ok: true; resultado: unknown } | { ok: false; erro: string };
+/** `evento`: o adaptador repassa para a tela (a proposta de movimentação vira um cartão) */
+export type ResultadoFerramenta =
+  | { ok: true; resultado: unknown; evento?: EventoAssistente }
+  | { ok: false; erro: string };
 
 /** Executa a ferramenta pedida; erro (nome desconhecido, entrada inválida) vira texto para devolver ao modelo */
 export async function executarFerramenta(userId: string, nome: string, entrada: unknown): Promise<ResultadoFerramenta> {
@@ -116,6 +167,8 @@ export async function executarFerramenta(userId: string, nome: string, entrada: 
       case "listar_faturas": return { ok: true, resultado: await listarFaturas(userId, ESQUEMAS.listar_faturas.parse(entrada ?? {})) };
       case "saldos_contas": return { ok: true, resultado: await saldosContas(userId) };
       case "resumo_investimentos": return { ok: true, resultado: await resumoInvestimentos(userId) };
+      case "listar_cadastros": return { ok: true, resultado: await listarCadastros(userId) };
+      case "propor_movimentacao": return await proporMovimentacao(userId, ESQUEMAS.propor_movimentacao.parse(entrada ?? {}));
     }
   } catch (erro) {
     if (erro instanceof z.ZodError) {
@@ -281,5 +334,127 @@ async function resumoInvestimentos(userId: string) {
       })),
     },
     proventosPorAno: Object.fromEntries([...proventosPorAno].map(([ano, v]) => [ano, r2(v)])),
+  };
+}
+
+// ── Cadastros e proposta de movimentação ─────────────────────────────────────
+
+const MAX_OPCOES = 40;
+
+async function cadastrosDoUsuario(userId: string) {
+  const [cats, contasAtivas, cartoesAtivos, estabs] = await Promise.all([
+    db.select({ nome: categorias.nome, tipo: categorias.tipo }).from(categorias).where(eq(categorias.userId, userId)).orderBy(asc(categorias.nome)),
+    db.select({ id: contas.id, nome: contas.nome, banco: contas.banco }).from(contas).where(and(eq(contas.userId, userId), eq(contas.ativo, true))).orderBy(asc(contas.nome)),
+    db.select({ id: cartoes.id, nome: cartoes.nome, tipo: cartoes.tipo, contaVinculadaId: cartoes.contaVinculadaId })
+      .from(cartoes).where(and(eq(cartoes.userId, userId), eq(cartoes.ativo, true))).orderBy(asc(cartoes.nome)),
+    db.select({ id: estabelecimentos.id, nome: estabelecimentos.nome }).from(estabelecimentos).where(eq(estabelecimentos.userId, userId)).orderBy(asc(estabelecimentos.nome)),
+  ]);
+  return { cats, contasAtivas, cartoesAtivos, estabs };
+}
+
+async function listarCadastros(userId: string) {
+  const { cats, contasAtivas, cartoesAtivos, estabs } = await cadastrosDoUsuario(userId);
+  return {
+    categoriasDespesa: cats.filter((c) => c.tipo !== "entrada").map((c) => c.nome),
+    categoriasReceita: cats.filter((c) => c.tipo !== "saida").map((c) => c.nome),
+    contas: contasAtivas.map((c) => ({ nome: c.nome, banco: c.banco })),
+    cartoes: cartoesAtivos.map((c) => ({ nome: c.nome, tipo: c.tipo === "debito" ? "débito" : "crédito" })),
+    estabelecimentos: estabs.map((e) => e.nome),
+  };
+}
+
+/** Texto do erro de nome não encontrado ou ambíguo, com as opções para o modelo perguntar */
+function erroDeNome(campo: string, texto: string, r: { motivo: "nenhum" | "varios"; opcoes: string[] }) {
+  const opcoes = r.opcoes.slice(0, MAX_OPCOES).join(", ") || "nenhum cadastrado";
+  return r.motivo === "varios"
+    ? `${campo} "${texto}" é ambíguo; pergunte qual destes: ${opcoes}`
+    : `${campo} "${texto}" não existe; as opções são: ${opcoes}`;
+}
+
+type EntradaProposta = z.infer<typeof ESQUEMAS.propor_movimentacao>;
+
+async function proporMovimentacao(userId: string, p: EntradaProposta): Promise<ResultadoFerramenta> {
+  const falha = (erro: string): ResultadoFerramenta => ({ ok: false, erro });
+  const descricao = lerDescricao(p.descricao);
+  if (!descricao) return falha(`descrição obrigatória, até ${MAX_DESCRICAO} caracteres`);
+  const valor = Math.round(p.valor * 100) / 100;
+  if (valor <= 0) return falha("valor precisa ser maior que zero");
+  const data = p.data ?? hojeBrt();
+  const dataLida = new Date(`${data}T00:00:00Z`);
+  if (Number.isNaN(dataLida.getTime()) || dataLida.toISOString().slice(0, 10) !== data) return falha("data inválida");
+  if (p.tipo === "entrada" && p.formaPagamento === "cartao") return falha("receita só em dinheiro ou PIX, numa conta");
+
+  const { cats, contasAtivas, cartoesAtivos, estabs } = await cadastrosDoUsuario(userId);
+
+  const doTipo = cats.filter((c) => c.tipo === p.tipo || c.tipo === "ambos");
+  const cat = buscarPorNome(p.categoria, doTipo);
+  if (!cat.ok) return falha(erroDeNome("categoria", p.categoria, cat));
+
+  let conta: { id: string; nome: string } | null = null;
+  let cartao: (typeof cartoesAtivos)[number] | null = null;
+  if (p.formaPagamento === "cartao") {
+    if (p.cartao) {
+      const r = buscarPorNome(p.cartao, cartoesAtivos);
+      if (!r.ok) return falha(erroDeNome("cartão", p.cartao, r));
+      cartao = r.item;
+    } else if (cartoesAtivos.length === 1) {
+      cartao = cartoesAtivos[0];
+    } else {
+      return falha(cartoesAtivos.length ? `informe o cartão: ${cartoesAtivos.map((c) => c.nome).join(", ")}` : "o usuário não tem cartão ativo");
+    }
+    if (cartao.tipo === "debito" && !cartao.contaVinculadaId) return falha(`o cartão de débito "${cartao.nome}" não tem conta vinculada; o usuário precisa vincular em Cartões`);
+  } else {
+    if (p.conta) {
+      const r = buscarPorNome(p.conta, contasAtivas);
+      if (!r.ok) return falha(erroDeNome("conta", p.conta, r));
+      conta = r.item;
+    } else if (contasAtivas.length === 1) {
+      conta = contasAtivas[0];
+    } else {
+      return falha(contasAtivas.length ? `informe a conta: ${contasAtivas.map((c) => c.nome).join(", ")}` : "o usuário não tem conta ativa");
+    }
+  }
+
+  const parcelas = p.parcelas ?? 1;
+  if (parcelas > 1 && cartao?.tipo === "debito") return falha("parcelamento só no cartão de crédito");
+  if (parcelas > 1 && !cartao) return falha("parcelamento só no cartão de crédito");
+
+  let estabelecimento: { id: string; nome: string } | null = null;
+  if (p.estabelecimento) {
+    const r = buscarPorNome(p.estabelecimento, estabs);
+    if (!r.ok) {
+      return falha(r.motivo === "varios"
+        ? erroDeNome("estabelecimento", p.estabelecimento, r)
+        : `estabelecimento "${p.estabelecimento}" não está cadastrado; proponha sem estabelecimento (ele pode cadastrar depois)`);
+    }
+    estabelecimento = r.item;
+  }
+
+  const proposta: PropostaMovimentacao = {
+    id: randomUUID(),
+    tipo: p.tipo,
+    descricao,
+    valor,
+    data,
+    categoria: cat.item.nome,
+    formaPagamento: p.formaPagamento,
+    contaId: conta?.id ?? null,
+    contaNome: conta?.nome ?? null,
+    cartaoId: cartao?.id ?? null,
+    cartaoNome: cartao?.nome ?? null,
+    cartaoTipo: cartao ? (cartao.tipo === "debito" ? "debito" : "credito") : null,
+    parcelas,
+    estabelecimentoId: estabelecimento?.id ?? null,
+    estabelecimentoNome: estabelecimento?.nome ?? null,
+  };
+  const pagamento = cartao ? `cartão ${cartao.nome}${parcelas > 1 ? ` em ${parcelas}x` : ""}` : `${p.formaPagamento} · ${conta?.nome}`;
+  return {
+    ok: true,
+    resultado: {
+      status: "aguardando_confirmacao",
+      aviso: "NADA FOI GRAVADO. A tela mostra um cartão com Confirmar, Abrir no formulário e Cancelar; só o usuário grava. Diga em uma frase curta que preparou o lançamento para ele conferir e confirmar.",
+      resumo: `${p.tipo === "saida" ? "Despesa" : "Receita"} "${descricao}", ${formatarMoeda(valor)}, ${data}, ${cat.item.nome}, ${pagamento}${estabelecimento ? `, ${estabelecimento.nome}` : ""}`,
+    },
+    evento: { tipo: "proposta", proposta },
   };
 }

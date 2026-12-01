@@ -62,6 +62,7 @@ export async function responderComClaude(ctx: ContextoResposta): Promise<UsoToke
       for (const pedido of pedidos) {
         ctx.emitir({ tipo: "consulta", rotulo: rotuloDaFerramenta(pedido.name) });
         const r = await executarFerramenta(ctx.userId, pedido.name, pedido.input);
+        if (r.ok && r.evento) ctx.emitir(r.evento);
         resultados.push(r.ok
           ? { type: "tool_result", tool_use_id: pedido.id, content: JSON.stringify(r.resultado) }
           : { type: "tool_result", tool_use_id: pedido.id, content: r.erro, is_error: true });

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
 import TopMenu from "@/components/layout/TopMenu";
 import { HideValuesProvider } from "@/contexts/HideValuesContext";
+import { NovaMovimentacaoProvider } from "@/contexts/NovaMovimentacaoContext";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 interface ClientLayoutWrapperProps {
@@ -35,6 +36,7 @@ export function ClientLayoutWrapper({ children }: ClientLayoutWrapperProps) {
 
   return (
     <HideValuesProvider>
+      <NovaMovimentacaoProvider>
       <div className="flex min-h-screen bg-gray-50 dark:bg-gray-950">
         {!esconderNavbar && <Sidebar isCollapsed={isCollapsed} />}
 
@@ -65,6 +67,7 @@ export function ClientLayoutWrapper({ children }: ClientLayoutWrapperProps) {
           )}
         </div>
       </div>
+      </NovaMovimentacaoProvider>
     </HideValuesProvider>
   );
 }

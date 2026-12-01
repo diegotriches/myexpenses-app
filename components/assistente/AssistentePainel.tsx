@@ -7,8 +7,13 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import TextoMarkdown from "@/components/assistente/TextoMarkdown";
+import CartaoProposta from "@/components/assistente/CartaoProposta";
 import { useConfigAssistente } from "@/hooks/useAssistente";
 import { useConversaAssistente } from "@/hooks/useConversaAssistente";
+import { useCriarTransacao } from "@/hooks/useTransacoes";
+import { useNovaMovimentacao } from "@/contexts/NovaMovimentacaoContext";
+import { textoDoErro } from "@/utils/erro";
+import { propostaParaRascunho, propostaParaTransacoes, type PropostaMovimentacao } from "@/utils/propostaMovimentacao";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useHideValues } from "@/contexts/HideValuesContext";
 import { INFO_PROVEDORES } from "@/utils/assistenteIa";
@@ -19,7 +24,11 @@ const SUGESTOES = [
   "Quais faturas estão em aberto?",
   "Onde gastei mais no mês passado?",
   "Quanto tenho investido?",
+  "Lançar R$ 35 de almoço no PIX",
 ];
+
+/** Tempo para o painel sair antes de o formulário abrir (a saída do painel dura 250 ms) */
+const ESPERA_FORMULARIO_MS = 300;
 
 interface Props {
   aberto: boolean;
@@ -33,7 +42,11 @@ interface Props {
  */
 export default function AssistentePainel({ aberto, onFechar }: Props) {
   const { data: config, isLoading } = useConfigAssistente();
-  const { conversa, emAndamento, erro, avisoUso, enviar, parar, limpar, respondendo } = useConversaAssistente();
+  const {
+    conversa, situacoes, emAndamento, erro, avisoUso, enviar, parar, limpar, marcarProposta, respondendo,
+  } = useConversaAssistente();
+  const criarTransacao = useCriarTransacao();
+  const { abrirNovaMovimentacao } = useNovaMovimentacao();
   const { hidden } = useHideValues();
   const computador = useMediaQuery("(min-width: 640px)");
   const [texto, setTexto] = useState("");
@@ -48,6 +61,48 @@ export default function AssistentePainel({ aberto, onFechar }: Props) {
   useEffect(() => {
     fim.current?.scrollIntoView({ block: "end" });
   }, [conversa, emAndamento, erro, avisoUso]);
+
+  // Só o clique em Confirmar grava, pela mesma rota e no mesmo formato do formulário
+  async function confirmar(p: PropostaMovimentacao) {
+    marcarProposta(p.id, { estado: "salvando" });
+    try {
+      const itens = propostaParaTransacoes(p);
+      await criarTransacao.mutateAsync(itens.length === 1 ? itens[0] : itens);
+      marcarProposta(p.id, { estado: "confirmada" });
+    } catch (falha) {
+      marcarProposta(p.id, { estado: "pendente", erro: textoDoErro(falha) });
+    }
+  }
+
+  // Fecha o painel e abre o formulário completo com os dados da proposta; enquanto
+  // ele está aberto, o cartão mostra "Aberto no formulário"
+  function abrirNoFormulario(p: PropostaMovimentacao) {
+    marcarProposta(p.id, { estado: "formulario" });
+    onFechar();
+    // Fechou sem salvar: o cartão volta a ter os botões; salvou: fica como lançado
+    setTimeout(() => abrirNovaMovimentacao(propostaParaRascunho(p), (fim) => {
+      marcarProposta(p.id, { estado: fim === "salva" ? "confirmada" : "pendente" });
+    }), ESPERA_FORMULARIO_MS);
+  }
+
+  function renderPropostas(propostas: PropostaMovimentacao[] | undefined, provisoria = false) {
+    if (!propostas?.length) return null;
+    return (
+      <div className="space-y-2">
+        {propostas.map((p) => (
+          <CartaoProposta
+            key={p.id}
+            proposta={p}
+            situacao={situacoes[p.id] ?? { estado: "pendente" }}
+            provisoria={provisoria}
+            onConfirmar={() => confirmar(p)}
+            onAbrirFormulario={() => abrirNoFormulario(p)}
+            onCancelar={() => marcarProposta(p.id, { estado: "cancelada" })}
+          />
+        ))}
+      </div>
+    );
+  }
 
   async function mandar(pergunta: string) {
     if (!pergunta.trim() || respondendo || !configurado) return;
@@ -110,7 +165,7 @@ export default function AssistentePainel({ aberto, onFechar }: Props) {
           ) : conversa.length === 0 && !emAndamento && !erro ? (
             <div className="space-y-4">
               <p className="text-gray-700 dark:text-gray-300">
-                Pergunte sobre os seus gastos, faturas, saldos e investimentos. O assistente consulta os seus dados e responde; ele não cadastra nem altera nada.
+                Pergunte sobre os seus gastos, faturas, saldos e investimentos, ou peça para lançar uma despesa ou receita. O assistente consulta os seus dados e prepara lançamentos, mas só grava quando você confirma.
               </p>
               <div className="flex flex-wrap gap-2">
                 {SUGESTOES.map((s) => (
@@ -137,19 +192,20 @@ export default function AssistentePainel({ aberto, onFechar }: Props) {
                 <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-blue-700 px-3.5 py-2 text-white">{m.texto}</div>
               </div>
             ) : (
-              <div key={i} className="flex justify-start">
+              <div key={i} className="flex flex-col items-start gap-2">
                 <div className={cn(
                   "max-w-[92%] min-w-0 rounded-2xl rounded-bl-sm bg-gray-100 px-3.5 py-2 text-gray-800 dark:bg-gray-800 dark:text-gray-200",
                   hidden && "select-none blur-sm",
                 )}>
                   <TextoMarkdown texto={m.texto} />
                 </div>
+                {renderPropostas(m.propostas)}
               </div>
             ),
           )}
 
           {emAndamento && (
-            <div className="flex justify-start">
+            <div className="flex flex-col items-start gap-2">
               <div className={cn(
                 "max-w-[92%] min-w-0 rounded-2xl rounded-bl-sm bg-gray-100 px-3.5 py-2 text-gray-800 dark:bg-gray-800 dark:text-gray-200",
                 hidden && emAndamento.texto && "select-none blur-sm",
@@ -162,6 +218,7 @@ export default function AssistentePainel({ aberto, onFechar }: Props) {
                   </p>
                 )}
               </div>
+              {renderPropostas(emAndamento.propostas, true)}
             </div>
           )}
 
@@ -195,7 +252,7 @@ export default function AssistentePainel({ aberto, onFechar }: Props) {
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); mandar(texto); }
             }}
-            placeholder={configurado ? "Pergunte sobre as suas finanças" : "Configure o assistente em Ajustes"}
+            placeholder={configurado ? "Pergunte ou peça um lançamento" : "Configure o assistente em Ajustes"}
             disabled={!configurado}
             autoFocus={computador && configurado}
             rows={1}

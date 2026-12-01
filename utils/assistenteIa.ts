@@ -6,6 +6,8 @@
 // A chave de API é do próprio usuário (decisão do Diego, 30/11/2026): custo,
 // limites e termos de privacidade são os do provedor que ele escolher.
 
+import type { PropostaMovimentacao } from "@/utils/propostaMovimentacao";
+
 export const PROVEDORES_IA = ["gemini", "anthropic", "openai"] as const;
 export type ProvedorIa = (typeof PROVEDORES_IA)[number];
 
@@ -102,6 +104,8 @@ export const MAX_CARACTERES_MENSAGEM = 4000;
 export type EventoAssistente =
   | { tipo: "texto"; texto: string }
   | { tipo: "consulta"; rotulo: string }
+  /** Movimentação preparada pelo assistente, para o usuário confirmar na tela */
+  | { tipo: "proposta"; proposta: PropostaMovimentacao }
   | { tipo: "fim"; uso: { entrada: number; saida: number } }
   | { tipo: "erro"; mensagem: string };
 

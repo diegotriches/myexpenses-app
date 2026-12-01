@@ -42,6 +42,7 @@ import { FaMoneyBill, FaSpinner, FaSyncAlt } from "react-icons/fa";
 import { AlertCircle, Minus, Plus } from "lucide-react";
 import type { IconType } from "react-icons";
 import type { DadosSalvarTransacao } from "@/types/transacao";
+import type { RascunhoMovimentacao } from "@/utils/propostaMovimentacao";
 
 type TipoPagamento = "avista" | "parcelado" | "recorrente";
 
@@ -62,6 +63,8 @@ interface Props {
   // em vez de cair silenciosamente no fluxo antigo.
   salvarRecorrencia?: (dados: CreateRecorrenciaDTO) => Promise<void>;
   loading?: boolean;
+  /** Valores iniciais de uma movimentação nova (ex.: proposta do assistente aberta no formulário) */
+  rascunho?: RascunhoMovimentacao | null;
 }
 
 const initialForm = {
@@ -108,6 +111,7 @@ export default function FormMovimentacaoModal({
   salvar,
   salvarRecorrencia,
   loading = false,
+  rascunho = null,
 }: Props) {
   const isEdit = Boolean(transacaoEdicao);
   const [form,   setForm]   = useState<FormState>(novoForm);
@@ -230,17 +234,18 @@ export default function FormMovimentacaoModal({
   }, [isEdit, transacaoEdicao, modoEdicao]);
 
   // Preenche o formulário ao abrir ou trocar a transação em edição (durante o render, sem efeito)
-  const chaveFormulario = { transacaoEdicao, open, modoEdicao, totalParcelamento };
+  const chaveFormulario = { transacaoEdicao, open, modoEdicao, totalParcelamento, rascunho };
   const [chaveAnterior, setChaveAnterior] = useState<typeof chaveFormulario | null>(null);
   const formularioMudou = !chaveAnterior
     || chaveAnterior.transacaoEdicao !== transacaoEdicao
     || chaveAnterior.open !== open
     || chaveAnterior.modoEdicao !== modoEdicao
-    || chaveAnterior.totalParcelamento !== totalParcelamento;
+    || chaveAnterior.totalParcelamento !== totalParcelamento
+    || chaveAnterior.rascunho !== rascunho;
 
   if (formularioMudou && !transacaoEdicao) {
     setChaveAnterior(chaveFormulario);
-    setForm(novoForm());
+    setForm(rascunho && open ? { ...novoForm(), ...rascunho } : novoForm());
     setErrors({});
   } else if (formularioMudou && transacaoEdicao) {
     setChaveAnterior(chaveFormulario);
