@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { BsList, BsChevronLeft, BsCalculatorFill } from "react-icons/bs";
-import { Sun, Moon, Monitor, LogOut, MoreVertical, Eye, EyeOff, StickyNote, Sparkles } from "lucide-react";
+import { Sun, Moon, Monitor, LogOut, MoreVertical, Eye, EyeOff, StickyNote, Sparkles, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,6 +22,7 @@ import NotasPanel           from "@/components/common/NotasPanel";
 import { NotificacaoPopover } from "@/components/notificacoes/NotificacaoPopover";
 import AssistentePainel     from "@/components/assistente/AssistentePainel";
 import { useHideValues }    from "@/contexts/HideValuesContext";
+import { useNovaMovimentacao } from "@/contexts/NovaMovimentacaoContext";
 import { proximoTema, rotuloAlternarTema } from "@/utils/tema";
 
 interface TopMenuProps {
@@ -37,6 +38,8 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
   const [showLogoutDialog,  setShowLogoutDialog]  = useState(false);
   const [assistenteAberto,  setAssistenteAberto]  = useState(false);
   const { hidden, toggle: toggleHide } = useHideValues();
+  // Atalho para lançar de qualquer tela (o formulário é o mesmo de Movimentações)
+  const { abrirNovaMovimentacao } = useNovaMovimentacao();
   // O mês global não afeta Ajustes, Perfil e Notificações: o seletor some nessas páginas
   const pathname = usePathname();
   const mostraPeriodo = !["/ajustes", "/perfil", "/notificacoes"].some((p) => pathname?.startsWith(p));
@@ -104,7 +107,9 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
           {/* ── CENTER ── */}
           {mostraPeriodo && (
             <>
-              <div className="hidden lg:flex absolute left-1/2 transform -translate-x-1/2">
+              {/* No fluxo, entre duas áreas flexíveis: centralizado quando cabe e, sem espaço,
+                  desloca em vez de cobrir os ícones da direita (absoluto, cobria em 1024 px) */}
+              <div className="hidden lg:flex flex-shrink-0 mx-2">
                 <PeriodoSelector />
               </div>
               <div className="md:hidden flex-shrink-0 mx-2">
@@ -114,7 +119,19 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
           )}
 
           {/* ── RIGHT ── */}
-          <div className="flex items-center gap-1.5 md:gap-2 flex-shrink-0">
+          <div className="flex items-center justify-end gap-1.5 md:gap-2 flex-shrink-0 lg:flex-1">
+
+            {/* Nova movimentação - desktop/tablet ("Nova" escrito a partir de 1536 px) */}
+            <Button
+              size="sm"
+              onClick={() => abrirNovaMovimentacao()}
+              className="hidden md:flex h-9 w-9 2xl:w-auto 2xl:px-3 gap-1.5 rounded-full bg-blue-700 text-white hover:bg-blue-800 cursor-pointer transition-all duration-100 active:scale-95"
+              title="Nova movimentação"
+              aria-label="Nova movimentação"
+            >
+              <Plus size={18} />
+              <span className="hidden 2xl:inline">Nova</span>
+            </Button>
 
             {/* Ocultar valores - desktop/tablet */}
             <Button
@@ -209,7 +226,18 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
                   </Button>
                 </DropdownMenuTrigger>
 
-                <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
+                <DropdownMenuContent align="end" className="w-52 dark:bg-gray-800 dark:border-gray-700">
+                  {/* Nova movimentação */}
+                  <DropdownMenuItem
+                    onClick={() => abrirNovaMovimentacao()}
+                    className="flex items-center gap-3 h-11 cursor-pointer font-medium text-blue-700 dark:text-blue-300 dark:hover:bg-gray-700"
+                  >
+                    <Plus size={17} className="flex-shrink-0" />
+                    <span>Nova movimentação</span>
+                  </DropdownMenuItem>
+
+                  <DropdownMenuSeparator className="dark:bg-gray-700" />
+
                   {/* Ocultar valores */}
                   <DropdownMenuItem
                     onClick={toggleHide}
