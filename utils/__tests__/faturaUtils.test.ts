@@ -3,6 +3,7 @@ import {
   calcularDataVencimento,
   calcularFaturaDaTransacao,
   calcularPeriodoFatura,
+  diasAteProximoVencimento,
   distribuirValor,
   faturaEstaFechada,
   valorNaFatura,
@@ -133,3 +134,22 @@ describe("valorNaFatura", () => {
     expect(valorNaFatura({ tipo: "saida", valor: 12.5 })).toBe(12.5);
   });
 });
+
+describe("diasAteProximoVencimento (card do cartão)", () => {
+  it("conta até o vencimento deste mês, com 0 no próprio dia", () => {
+    expect(diasAteProximoVencimento("2026-12-01", 12)).toBe(11);
+    expect(diasAteProximoVencimento("2026-12-12", 12)).toBe(0);
+  });
+
+  it("passado o dia, conta até o do mês seguinte pelo calendário real", () => {
+    expect(diasAteProximoVencimento("2026-01-31", 5)).toBe(5);  // fevereiro, não "30 dias"
+    expect(diasAteProximoVencimento("2026-03-31", 30)).toBe(30); // 30/04
+    expect(diasAteProximoVencimento("2026-12-20", 5)).toBe(16); // vira o ano
+  });
+
+  it("dia 31 vira o último dia do mês", () => {
+    expect(diasAteProximoVencimento("2026-02-25", 31)).toBe(3);
+    expect(diasAteProximoVencimento("2028-02-25", 31)).toBe(4); // bissexto
+  });
+});
+

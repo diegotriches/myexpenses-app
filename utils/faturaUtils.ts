@@ -1,5 +1,6 @@
 import type { Fatura, StatusFatura } from "@/types/fatura";
 import { hojeBrt } from "./aplicacaoSimulacao";
+import { diasAteData } from "./dateUtils";
 
 // ========================================
 // CÁLCULO DE FATURA E PERÍODO
@@ -84,29 +85,6 @@ export function calcularPeriodoFatura(
   return { inicio, fim };
 }
 
-/**
- * Formata período da fatura para exibição.
- *
- * @example
- * formatarPeriodoFatura(1, 2026, 10) → "10/12/2025 - 09/01/2026"
- */
-export function formatarPeriodoFatura(
-  mes: number,
-  ano: number,
-  diaFechamento: number
-): string {
-  const { inicio, fim } = calcularPeriodoFatura(mes, ano, diaFechamento);
-
-  const fmt = (data: Date) =>
-    data.toLocaleDateString("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-
-  return `${fmt(inicio)} - ${fmt(fim)}`;
-}
-
 // ========================================
 // CÁLCULO DE VENCIMENTO E STATUS
 // ========================================
@@ -128,6 +106,25 @@ export function calcularDataVencimento(
   const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
   const dia = Math.min(diaVencimento, ultimoDia);
   return new Date(Date.UTC(ano, mes - 1, dia));
+}
+
+/**
+ * Dias de hoje (AAAA-MM-DD em Brasília) até o próximo vencimento no dia
+ * `diaVencimento`, com o calendário real: dia 31 vira o último dia do mês.
+ * 0 no próprio dia do vencimento; depois dele, conta até o do mês seguinte.
+ *
+ * @example
+ * diasAteProximoVencimento("2026-02-25", 31) → 3   (28/02)
+ * diasAteProximoVencimento("2026-12-20", 5)  → 16  (05/01/2027)
+ */
+export function diasAteProximoVencimento(hojeIso: string, diaVencimento: number): number {
+  const [ano, mes] = hojeIso.split("-").map(Number);
+  const desteMes = calcularDataVencimento(mes, ano, diaVencimento).toISOString().slice(0, 10);
+  if (desteMes >= hojeIso) return diasAteData(hojeIso, desteMes);
+  const proximo = mes === 12
+    ? calcularDataVencimento(1, ano + 1, diaVencimento)
+    : calcularDataVencimento(mes + 1, ano, diaVencimento);
+  return diasAteData(hojeIso, proximo.toISOString().slice(0, 10));
 }
 
 /**

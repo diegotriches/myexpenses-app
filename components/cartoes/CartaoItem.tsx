@@ -34,6 +34,8 @@ import { useContas } from "@/hooks/useContas";
 import { useHideValues } from "@/contexts/HideValuesContext";
 import { formatarMoeda } from "@/utils/formatadores";
 import { useMoeda } from "@/hooks/useMoeda";
+import { hojeBrt } from "@/utils/aplicacaoSimulacao";
+import { diasAteProximoVencimento } from "@/utils/faturaUtils";
 
 interface Props {
   cartao: Cartao;
@@ -87,11 +89,9 @@ export default function CartaoItem({
     ? "text-gray-900 dark:text-white"
     : porcentagemUso < 80 ? "text-amber-600 dark:text-amber-400" : "text-red-600 dark:text-red-400";
 
-  const hoje               = new Date().getDate();
+  // Calendário real a partir de hoje em Brasília (antes supunha meses de 30 dias)
   const diaVencimento      = Number(cartao.diaVencimento) || 0;
-  const diasAteVencimento  = diaVencimento >= hoje
-    ? diaVencimento - hoje
-    : (30 - hoje) + diaVencimento;
+  const diasAteVencimento  = diaVencimento > 0 ? diasAteProximoVencimento(hojeBrt(), diaVencimento) : -1;
   const vencimentoProximo  = diasAteVencimento <= 5 && diasAteVencimento > 0;
 
   const diaFechamento    = Number(cartao.diaFechamento) || 0;

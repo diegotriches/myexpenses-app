@@ -21,6 +21,8 @@ import type { Transacao } from "@/types/transacao";
 import type { AntecipacaoRegistro } from "@/services/parcelamentoService";
 import { useHideValues } from "@/contexts/HideValuesContext";
 import { formatarMoeda } from "@/utils/formatadores";
+import { hojeBrt } from "@/utils/aplicacaoSimulacao";
+import { formatarDataParaExibicao, formatarDataParaInput } from "@/utils/dateUtils";
 
 interface Props {
   onEditar: (mov: Transacao) => void;
@@ -107,16 +109,9 @@ export default function ParcelasTab({ onEditar, onExcluir }: Props) {
   const [desconto, setDesconto] = useState("");
   const [erroAntecipacao, setErroAntecipacao] = useState<string | null>(null);
 
-  const formatarData = (data: string | Date) => {
-    const date = typeof data === "string" ? new Date(data) : data;
-    return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
-  };
-
-  const hoje = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  // Datas gravadas são meia-noite UTC: compara e mostra pelo dia (AAAA-MM-DD), com
+  // "hoje" em Brasília. Formatar no fuso local mostrava o dia anterior.
+  const hoje = useMemo(() => hojeBrt(), []);
 
   // Só compras parceladas no CARTÃO — parcelado deixou de ser permitido
   // em dinheiro/PIX na criação, mas parcelamentos antigos (legado) nesse
@@ -142,15 +137,8 @@ export default function ParcelasTab({ onEditar, onExcluir }: Props) {
       const totalParcelas = representante.parcelas ?? parcelas.length;
       const totalCompra = valorParcela * totalParcelas;
 
-      const parcelasPagas = parcelas.filter((p) => {
-        const dataParcela = typeof p.data === "string" ? new Date(p.data) : p.data;
-        return dataParcela <= hoje;
-      }).length;
-
-      const parcelasFuturas = parcelas.filter((p) => {
-        const dataParcela = typeof p.data === "string" ? new Date(p.data) : p.data;
-        return dataParcela > hoje;
-      });
+      const parcelasPagas = parcelas.filter((p) => formatarDataParaInput(p.data) <= hoje).length;
+      const parcelasFuturas = parcelas.filter((p) => formatarDataParaInput(p.data) > hoje);
 
       const porcentagem = totalParcelas > 0 ? (parcelasPagas / totalParcelas) * 100 : 0;
 
@@ -309,7 +297,7 @@ export default function ParcelasTab({ onEditar, onExcluir }: Props) {
                 {g.representante.data && (
                   <div className="flex items-center gap-1">
                     <Calendar className="w-3 h-3" />
-                    {formatarData(g.representante.data)}
+                    {formatarDataParaExibicao(g.representante.data)}
                   </div>
                 )}
                 <span>{g.totalParcelas}x de {mask(formatarMoeda(Number(g.representante.valor)))}</span>

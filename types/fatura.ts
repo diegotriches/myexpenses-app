@@ -107,7 +107,6 @@ export interface CancelarAdiantamentoDTO {
  * Funções disponíveis:
  * - calcularFaturaDaTransacao()
  * - calcularPeriodoFatura()
- * - formatarPeriodoFatura()
  * - calcularDataVencimento()
  * - calcularDiasAteVencimento()
  * - calcularStatusFatura()

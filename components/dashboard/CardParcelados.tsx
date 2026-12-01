@@ -8,6 +8,8 @@ import { useTransacoesTodas } from '@/hooks/useTransacoes';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Transacao } from '@/types/transacao';
 import { useMoeda } from "@/hooks/useMoeda";
+import { hojeBrt } from "@/utils/aplicacaoSimulacao";
+import { formatarDataParaInput } from "@/utils/dateUtils";
 
 export function CardParcelados() {
   const { data: transacoes = [], isLoading } = useTransacoesTodas();
@@ -21,14 +23,12 @@ export function CardParcelados() {
 
   const parceladas = useMemo(() => filtrarParceladas(transacoes), [transacoes]);
 
-  // Data/hora atual — usada tanto para calcular quantas parcelas já
-  // "venceram" quanto para decidir se uma compra quitada ainda deve
-  // aparecer (até o fim do mês da quitação)
-  const hoje = useMemo(() => new Date(), []);
-
-  const inicioMesAtual = useMemo(() => {
-    return new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-  }, [hoje]);
+  // Hoje em Brasília (AAAA-MM-DD) — usado tanto para calcular quantas parcelas já
+  // "venceram" quanto para decidir se uma compra quitada ainda deve aparecer (até o
+  // fim do mês da quitação). As datas gravadas são meia-noite UTC: comparar pelo
+  // dia evita contar a parcela às 21h da véspera e esconder a quitada no dia 1º.
+  const hoje = useMemo(() => hojeBrt(), []);
+  const inicioMesAtual = `${hoje.slice(0, 7)}-01`;
 
   const comprasParceladas = useMemo(() => {
     const grupos = new Map<string, Transacao[]>();
@@ -53,10 +53,7 @@ export function CardParcelados() {
       // pode ser calculado contando registros (Math.max(parcelaAtual) ou
       // .length), já que isso sempre resultaria no total. O correto é
       // comparar a DATA de cada parcela com hoje.
-      const parcelasPagas = parcelas.filter((p) => {
-        const dataParcela = typeof p.data === 'string' ? new Date(p.data) : p.data;
-        return dataParcela <= hoje;
-      }).length;
+      const parcelasPagas = parcelas.filter((p) => formatarDataParaInput(p.data) <= hoje).length;
 
       const porcentagem = totalParcelas > 0 ? (parcelasPagas / totalParcelas) * 100 : 0;
 
@@ -83,11 +80,7 @@ export function CardParcelados() {
 
       if (!c.parcelaFinal?.data) return true; // sem data da parcela final, mantém por segurança
 
-      const dataFinal = typeof c.parcelaFinal.data === 'string'
-        ? new Date(c.parcelaFinal.data)
-        : c.parcelaFinal.data;
-
-      return dataFinal >= inicioMesAtual;
+      return formatarDataParaInput(c.parcelaFinal.data) >= inicioMesAtual;
     });
   }, [parceladas, inicioMesAtual, hoje]);
 
