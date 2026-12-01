@@ -10,7 +10,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import BancoPickerModal from "@/components/contas/BancoPickerModal";
 import { Conta, CreateContaDTO, UpdateContaDTO } from "@/types/conta";
@@ -30,7 +29,6 @@ const defaultForm: CreateContaDTO = {
   ativo: true,
   banco: "",
   saldoInicial: 0,
-  observacoes: "",
 };
 
 type FormErrors = {
@@ -167,7 +165,6 @@ export default function ContaModal({
       dadosParaSalvar = {
         nome: form.nome.trim(),
         ativo: form.ativo ?? true,
-        observacoes: form.observacoes?.trim() || "",
         banco: form.banco && form.banco.trim() !== "" ? form.banco.trim() : undefined,
       };
     } else {
@@ -176,7 +173,6 @@ export default function ContaModal({
         nome: form.nome.trim(),
         ativo: true, // Sempre ativo na criação
         saldoInicial: Number(form.saldoInicial) || 0,
-        observacoes: form.observacoes?.trim() || "",
         banco: form.banco && form.banco.trim() !== "" ? form.banco.trim() : undefined,
       };
     }
@@ -323,25 +319,6 @@ export default function ContaModal({
                 </p>
               )}
             </div>
-
-            {/* Observações - Colapsável */}
-            <details className="group">
-              <summary className="flex items-center justify-between cursor-pointer text-xs font-medium text-gray-600 dark:text-gray-400 py-2 select-none">
-                <span>Observações (opcional)</span>
-                <span className="text-gray-400 group-open:rotate-180 transition-transform">
-                  ▼
-                </span>
-              </summary>
-              <div className="mt-2">
-                <Textarea
-                  id="observacoes"
-                  value={form.observacoes ?? ""}
-                  onChange={(e) => handleChange("observacoes", e.target.value)}
-                  placeholder="Informações adicionais sobre a conta..."
-                  className="resize-none h-20 text-sm dark:bg-gray-800 dark:border-gray-700 dark:text-white"
-                />
-              </div>
-            </details>
 
             {/* Espaçamento extra */}
             <div className="h-2" />

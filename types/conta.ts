@@ -7,7 +7,6 @@ export interface Conta {
   nome: string;
   ativo: boolean;
   banco?: string;
-  observacoes?: string;
   saldoInicial: number;
   saldoAtual: number;
   createdAt: string | Date;
@@ -21,7 +20,6 @@ export interface CreateContaDTO {
   nome: string;
   ativo?: boolean;
   banco?: string;
-  observacoes?: string;
   saldoInicial: number;
 }
 
@@ -32,7 +30,6 @@ export interface UpdateContaDTO {
   nome?: string;
   ativo?: boolean;
   banco?: string;
-  observacoes?: string;
   saldoInicial?: number;
   // ⚠️ saldoAtual NÃO pode ser editado diretamente (só via ajustarSaldo)
 }

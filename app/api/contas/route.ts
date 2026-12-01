@@ -84,7 +84,6 @@ export async function POST(req: Request) {
         saldoInicial: saldoInicial.toString(),
         saldoAtual: saldoInicial.toString(),
         ativo: data.ativo ?? true,
-        observacoes: data.observacoes?.trim() || null, // Remove espaços em branco
       })
       .returning();
 

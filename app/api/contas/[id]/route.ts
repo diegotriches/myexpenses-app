@@ -110,7 +110,6 @@ export async function PUT(req: Request, { params }: RouteParams) {
       nome?: string;
       banco?: string | null;
       ativo?: boolean;
-      observacoes?: string | null;
     } = {
       updatedAt: new Date(),
     };
@@ -120,9 +119,6 @@ export async function PUT(req: Request, { params }: RouteParams) {
       dadosAtualizacao.banco = payload.banco?.trim() || null;
     }
     if (payload.ativo !== undefined) dadosAtualizacao.ativo = payload.ativo;
-    if (payload.observacoes !== undefined) {
-      dadosAtualizacao.observacoes = payload.observacoes?.trim() || null;
-    }
 
     // 🔐 Atualizar APENAS se pertencer ao usuário
     const [contaAtualizada] = await db

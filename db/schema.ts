@@ -168,7 +168,6 @@ export const contas = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     nome: varchar("nome", { length: 150 }).notNull(),
     ativo: boolean("ativo").default(true).notNull(),
-    observacoes: text("observacoes"),
     saldoInicial: numeric("saldo_inicial", {
       precision: 14,
       scale: 2,
