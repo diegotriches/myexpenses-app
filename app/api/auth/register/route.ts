@@ -8,9 +8,16 @@ import { criarDadosIniciaisUsuario } from "@/services/onboardingService";
 import { validatePassword } from "@/lib/validators/password";
 import { sendVerificationEmail } from "@/lib/email";
 import { respostaDeErro } from "@/lib/rota";
+import { chaveLimite, exigirDentroDoLimite, ipDaRequisicao, registrarTentativa } from "@/lib/limiteTentativas";
+import { REGRAS_LIMITE } from "@/utils/limiteTentativas";
 
 export async function POST(req: Request) {
   try {
+    // Contas criadas por IP (utils/limiteTentativas.ts): conta todo pedido, com ou sem sucesso
+    const chaveIp = chaveLimite("cadastro-ip", ipDaRequisicao(req.headers));
+    await exigirDentroDoLimite([{ chave: chaveIp, regra: REGRAS_LIMITE.cadastroIp }]);
+    await registrarTentativa([chaveIp]);
+
     const body = await req.json();
     const { name, email, password } = body;
 
@@ -106,8 +113,6 @@ export async function POST(req: Request) {
       })
       .returning({ id: users.id, name: users.name, email: users.email });
 
-    console.log("✅ Usuário criado:", newUser.email);
-
     // ── Onboarding ────────────────────────────────────────────────────────────
 
     try {
@@ -129,7 +134,6 @@ export async function POST(req: Request) {
 
     // Envia em background — não bloqueia a resposta se falhar
     sendVerificationEmail(emailLower, newUser.name ?? "Usuário", token)
-      .then(() => console.log("✅ E-mail de verificação enviado:", emailLower))
       .catch((err) => console.error("❌ Erro ao enviar e-mail de verificação:", err));
 
     return NextResponse.json(

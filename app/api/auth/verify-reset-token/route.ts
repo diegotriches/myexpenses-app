@@ -15,8 +15,6 @@ export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams;
     const token = searchParams.get("token");
 
-    console.log("🔍 Verificando token de reset...");
-
     // Validação de entrada
     if (!token) {
       return NextResponse.json(
@@ -46,14 +44,11 @@ export async function GET(req: NextRequest) {
       .limit(1);
 
     if (!user) {
-      console.log("❌ Token inválido ou expirado");
       return NextResponse.json({
         valid: false,
         error: "Token inválido ou expirado. Solicite uma nova recuperação de senha.",
       });
     }
-
-    console.log("✅ Token válido para usuário:", user.email);
 
     // Calcular tempo restante
     const now = new Date();

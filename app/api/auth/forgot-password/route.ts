@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import crypto from "crypto";
 import { sendPasswordResetEmail } from "@/lib/email";
 import { respostaDeErro } from "@/lib/rota";
+import { chaveLimite, exigirDentroDoLimite, ipDaRequisicao, registrarTentativa } from "@/lib/limiteTentativas";
+import { REGRAS_LIMITE } from "@/utils/limiteTentativas";
 
 /**
  * POST /api/auth/forgot-password
@@ -38,8 +40,6 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { email } = body;
 
-    console.log("🔐 Solicitação de recuperação de senha:", email);
-
     // ========================================
     // VALIDAÇÃO DE ENTRADA
     // ========================================
@@ -62,6 +62,15 @@ export async function POST(req: NextRequest) {
 
     const emailLowerCase = email.toLowerCase().trim();
 
+    // Envios por endereço e por IP (utils/limiteTentativas.ts). Vale exista ou não a conta,
+    // então o bloqueio não revela quais e-mails estão cadastrados
+    const chavesEnvio = [chaveLimite("envio-email", emailLowerCase), chaveLimite("envio-ip", ipDaRequisicao(req.headers))];
+    await exigirDentroDoLimite([
+      { chave: chavesEnvio[0], regra: REGRAS_LIMITE.envioEmail },
+      { chave: chavesEnvio[1], regra: REGRAS_LIMITE.envioIp },
+    ]);
+    await registrarTentativa(chavesEnvio);
+
     // ========================================
     // BUSCAR USUÁRIO NO BANCO
     // ========================================
@@ -79,7 +88,6 @@ export async function POST(req: NextRequest) {
     // ⚠️ IMPORTANTE: Por segurança, SEMPRE retornar sucesso
     // Não revelar se o email existe ou não (evita enumeração de usuários)
     if (!user) {
-      console.log("⚠️ Email não encontrado (não revelado ao usuário):", emailLowerCase);
       return NextResponse.json({ 
         message: "Se o email estiver cadastrado, você receberá instruções para redefinir sua senha." 
       });
@@ -95,9 +103,6 @@ export async function POST(req: NextRequest) {
     const resetTokenExpiry = new Date();
     resetTokenExpiry.setHours(resetTokenExpiry.getHours() + 1);
 
-    console.log("🔑 Token gerado:", resetToken.substring(0, 10) + "...");
-    console.log("⏰ Expira em:", resetTokenExpiry.toLocaleString("pt-BR"));
-
     // ========================================
     // SALVAR TOKEN NO BANCO
     // ========================================
@@ -111,15 +116,12 @@ export async function POST(req: NextRequest) {
       })
       .where(eq(users.id, user.id));
 
-    console.log("✅ Token salvo no banco");
-
     // ========================================
     // ENVIAR EMAIL COM LINK DE RECUPERAÇÃO
     // ========================================
     
     try {
       await sendPasswordResetEmail(user.email, user.name || "Usuário", resetToken);
-      console.log("✅ Email de recuperação enviado com sucesso");
     } catch (emailError) {
       console.error("❌ Erro ao enviar email:", emailError);
       // Não revelar erro de email ao usuário (segurança)

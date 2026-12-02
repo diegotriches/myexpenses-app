@@ -92,7 +92,7 @@ function checkRateLimit(email: string): boolean {
 
   const count = emailRateLimit.get(`${email}_count`) || 0;
   if (count >= MAX_EMAILS_PER_WINDOW) {
-    console.warn(`⚠️ [EMAIL] Rate limit atingido para: ${email}`);
+    console.warn("⚠️ [EMAIL] Limite de envio atingido para um destinatário");
     return false;
   }
 
@@ -124,7 +124,7 @@ export async function sendEmail({
 }: SendEmailParams): Promise<SendEmailResult> {
   try {
     if (!isValidEmail(to)) {
-      console.error("❌ [EMAIL] Email inválido:", to);
+      console.error("❌ [EMAIL] Endereço de destino inválido");
       throw new Error("Email inválido");
     }
 
@@ -133,9 +133,6 @@ export async function sendEmail({
         "Rate limit atingido. Tente novamente em alguns minutos.",
       );
     }
-
-    console.log("📧 [EMAIL] Enviando email para:", to);
-    console.log("📧 [EMAIL] Assunto:", subject);
 
     const info = await transporter.sendMail({
       from: EMAIL_FROM,
@@ -436,7 +433,6 @@ MyExpenses - Gestão Financeira Pessoal
     text,
   });
 }
-
 
 // ========================================
 // TROCA DE E-MAIL

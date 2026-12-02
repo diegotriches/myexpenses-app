@@ -912,3 +912,19 @@ export const configAssistente = pgTable("config_assistente", {
   chaveFinal: varchar("chave_final", { length: 8 }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// TENTATIVAS DE ACESSO (limite de tentativas no login, cadastro e envio de e-mails)
+// Global, sem userId (como cotacoes_rv): a chave é o tipo + hash SHA-256 do e-mail ou do
+// IP, para não guardar esses dados em texto. Linhas com mais de 1 dia são apagadas a cada
+// registro. Fora do backup (dado de sistema). Regras em utils/limiteTentativas.ts.
+export const tentativasAcesso = pgTable(
+  "tentativas_acesso",
+  {
+    id: serial("id").primaryKey(),
+    chave: text("chave").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    chaveDataIdx: index("tentativas_acesso_chave_data_idx").on(table.chave, table.criadoEm),
+  }),
+);

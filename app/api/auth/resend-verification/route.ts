@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { sendVerificationEmail } from "@/lib/email";
 import crypto from "crypto";
 import { respostaDeErro } from "@/lib/rota";
+import { chaveLimite, exigirDentroDoLimite, ipDaRequisicao, registrarTentativa } from "@/lib/limiteTentativas";
+import { REGRAS_LIMITE } from "@/utils/limiteTentativas";
 
 /**
  * POST /api/auth/resend-verification
@@ -27,6 +29,14 @@ export async function POST(req: Request) {
     }
 
     const emailLower = email.toLowerCase().trim();
+
+    // Envios por endereço e por IP (utils/limiteTentativas.ts), antes de mandar e-mail
+    const chavesEnvio = [chaveLimite("envio-email", emailLower), chaveLimite("envio-ip", ipDaRequisicao(req.headers))];
+    await exigirDentroDoLimite([
+      { chave: chavesEnvio[0], regra: REGRAS_LIMITE.envioEmail },
+      { chave: chavesEnvio[1], regra: REGRAS_LIMITE.envioIp },
+    ]);
+    await registrarTentativa(chavesEnvio);
 
     // Busca o usuário
     const [usuario] = await db

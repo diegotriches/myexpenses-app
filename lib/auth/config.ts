@@ -8,6 +8,8 @@ import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { criarDadosIniciaisUsuario } from "@/services/onboardingService";
+import { chaveLimite, ipDaRequisicao, limparTentativas, minutosBloqueado, registrarTentativa } from "@/lib/limiteTentativas";
+import { PREFIXO_LOGIN_BLOQUEADO, REGRAS_LIMITE } from "@/utils/limiteTentativas";
 
 if (!process.env.NEXTAUTH_SECRET) {
   throw new Error(
@@ -64,25 +66,39 @@ export const authOptions: NextAuthOptions = {
         password:   { label: "Senha",   type: "password" },
         rememberMe: { label: "Lembrar", type: "text"     },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
           throw new Error("Email e senha são obrigatórios");
         }
 
+        // E-mails são gravados em minúsculas (cadastro e Google)
+        const email = credentials.email.trim().toLowerCase();
+
+        // Limite de tentativas (utils/limiteTentativas.ts): senha errada conta por e-mail e
+        // por IP; bloqueado, nem confere a senha. A tela lê os minutos do erro.
+        const chaveEmail = chaveLimite("login-email", email);
+        const chaveIp = chaveLimite("login-ip", ipDaRequisicao(req?.headers));
+        const minutos = await minutosBloqueado([
+          { chave: chaveEmail, regra: REGRAS_LIMITE.loginEmail },
+          { chave: chaveIp, regra: REGRAS_LIMITE.loginIp },
+        ]);
+        if (minutos > 0) throw new Error(`${PREFIXO_LOGIN_BLOQUEADO}${minutos}`);
+
         const [user] = await db
           .select()
           .from(users)
-          .where(eq(users.email, credentials.email))
+          .where(eq(users.email, email))
           .limit(1);
 
-        if (!user || !user.password) {
-          throw new Error("Usuário não encontrado");
+        // E-mail inexistente e senha errada têm a mesma resposta (null → "CredentialsSignin"),
+        // para não revelar quais e-mails têm conta
+        const isValid = !!user?.password && await bcrypt.compare(credentials.password, user.password);
+        if (!user || !isValid) {
+          await registrarTentativa([chaveEmail, chaveIp]);
+          return null;
         }
 
-        const isValid = await bcrypt.compare(credentials.password, user.password);
-        if (!isValid) {
-          throw new Error("Senha incorreta");
-        }
+        await limparTentativas(chaveEmail);
 
         if (!user.emailVerified) {
           throw new Error("EMAIL_NOT_VERIFIED");

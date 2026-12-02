@@ -21,6 +21,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox }  from "@/components/ui/checkbox";
 import { AutoRedirectIfAuthenticated } from "@/components/auth/AutoRedirectIfAuthenticated";
 import { LogoMarca } from "@/components/common/LogoMarca";
+import { mensagemBloqueio, minutosDoErroLogin } from "@/utils/limiteTentativas";
 
 const loginSchema = z.object({
   email:    z.string().email("E-mail inválido"),
@@ -96,7 +97,11 @@ function LoginForm() {
           router.push(`/verify-email?email=${encodeURIComponent(values.email)}`);
           return;
         }
-        if (result.error === "CredentialsSignin") {
+        // Bloqueado pelo limite de tentativas (lib/auth/config.ts)
+        const minutosBloqueio = minutosDoErroLogin(result.error);
+        if (minutosBloqueio) {
+          setError(`${mensagemBloqueio(minutosBloqueio)} Se esqueceu a senha, use "Esqueceu a senha?".`);
+        } else if (result.error === "CredentialsSignin") {
           setError("Email ou senha incorretos. Verifique suas credenciais e tente novamente.");
         } else {
           setError("Ocorreu um erro ao fazer login. Tente novamente.");

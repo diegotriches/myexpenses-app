@@ -35,8 +35,6 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { token, password } = body;
 
-    console.log("🔐 Tentativa de redefinição de senha...");
-
     // ========================================
     // VALIDAÇÕES DE ENTRADA
     // ========================================
@@ -83,14 +81,11 @@ export async function POST(req: NextRequest) {
       .limit(1);
 
     if (!user) {
-      console.log("❌ Token inválido ou expirado");
       return NextResponse.json(
         { error: "Token inválido ou expirado. Solicite uma nova recuperação de senha." },
         { status: 401 }
       );
     }
-
-    console.log("✅ Token válido para usuário:", user.email);
 
     // ========================================
     // CRIPTOGRAFAR NOVA SENHA
@@ -112,15 +107,12 @@ export async function POST(req: NextRequest) {
       })
       .where(eq(users.id, user.id));
 
-    console.log("✅ Senha redefinida com sucesso para:", user.email);
-
     // ========================================
     // ENVIAR EMAIL DE CONFIRMAÇÃO
     // ========================================
     
     try {
       await sendPasswordChangedEmail(user.email, user.name || "Usuário");
-      console.log("✅ Email de confirmação enviado");
     } catch (emailError) {
       console.error("❌ Erro ao enviar email de confirmação:", emailError);
       // Não bloquear o fluxo por erro de email
