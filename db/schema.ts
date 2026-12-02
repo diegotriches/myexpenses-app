@@ -393,7 +393,18 @@ export const transacoes = pgTable("transacoes", {
     .defaultNow()
     .notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
-});
+}, (table) => ({
+  // Quase toda consulta filtra por usuário e período (lista do mês, dashboard, resumo
+  // anual); o índice também serve às que filtram só por usuário. Desde 02/12/2026
+  // (sql/2026-12-02-indices-transacoes.sql)
+  userDataIdx: index("transacoes_user_data_idx").on(table.userId, table.data),
+  // Parcelas de uma compra (edição, exclusão, antecipação, total do parcelamento)
+  parcelamentoIdx: index("transacoes_parcelamento_idx").on(table.parcelamentoId),
+  // Fatura do cartão: compras de um cartão num período
+  cartaoDataIdx: index("transacoes_cartao_data_idx").on(table.cartaoId, table.data),
+  // Estorno ligado à compra (sql/2026-11-10-estorno-cartao.sql)
+  estornoDeIdx: index("transacoes_estorno_de_id_idx").on(table.estornoDeId),
+}));
 
 // FATURAS (Isoladas por usuário)
 
