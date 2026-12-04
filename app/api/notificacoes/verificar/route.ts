@@ -1,13 +1,14 @@
 import { calcularLimiteDisponivel } from "@/lib/limiteCartao";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { notificacoes, cartoes, faturas, preferenciasNotificacao, users } from "@/db/schema";
-import { eq, and, gte, sql, inArray } from "drizzle-orm";
+import { notificacoes, cartoes, faturas, orcamentos, preferenciasNotificacao, transacoes, users } from "@/db/schema";
+import { eq, and, gte, lt, sql, inArray } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { respostaDeErro } from "@/lib/rota";
 import { formatarMoeda } from "@/utils/formatadores";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
-import { diasAteData, formatarDataParaExibicao, isoDoDia } from "@/utils/dateUtils";
+import { diasAteData, formatarDataParaExibicao, intervaloMesUtc, isoDoDia } from "@/utils/dateUtils";
+import { situacaoOrcamento } from "@/utils/planejamento";
 
 // ── Helper ────────────────────────────────────────────────────────────────────
 
@@ -176,6 +177,60 @@ export async function POST() {
             });
             notificacoesCriadas++;
           }
+        }
+      }
+    }
+
+    // ── 3. Orçamento por categoria (planejamento) ─────────────────────────────
+    // Tudo da categoria no mês atual, pela data da compra (estorno abate). Um aviso de cada
+    // nível por categoria e mês; quem já recebeu o de estouro não recebe o de 80% depois.
+    if (prefs.orcamento) {
+      const tetos = await db.select().from(orcamentos).where(eq(orcamentos.userId, userId));
+      if (tetos.length > 0) {
+        const [anoHoje, mesHoje] = hoje.split("-").map(Number);
+        const { inicio, fimExclusivo } = intervaloMesUtc(anoHoje, mesHoje);
+        const mesRef = hoje.slice(0, 7);
+        const gastos = await db
+          .select({ categoria: transacoes.categoria, tipo: transacoes.tipo, valor: transacoes.valor })
+          .from(transacoes)
+          .where(and(
+            eq(transacoes.userId, userId),
+            gte(transacoes.data, inicio),
+            lt(transacoes.data, fimExclusivo),
+            inArray(transacoes.tipo, ["saida", "estorno"]),
+            inArray(transacoes.categoria, tetos.map((t) => t.categoria)),
+          ));
+
+        for (const teto of tetos) {
+          const valorTeto = Number(teto.valor);
+          if (valorTeto <= 0) continue;
+          const gasto = gastos
+            .filter((g) => g.categoria === teto.categoria)
+            .reduce((soma, g) => soma + (g.tipo === "estorno" ? -1 : 1) * Number(g.valor), 0);
+          const percentual = Math.round((gasto / valorTeto) * 100);
+          const situacao = situacaoOrcamento(percentual);
+          if (situacao === "ok") continue;
+
+          const metadataOrc = { categoria: teto.categoria, mes: mesRef };
+          const tipo = situacao === "estourado" ? "ORCAMENTO_ESTOURADO" : "ORCAMENTO_80";
+          const jaAvisado = await jaNotificouRecentemente(
+            userId,
+            situacao === "estourado" ? "ORCAMENTO_ESTOURADO" : ["ORCAMENTO_80", "ORCAMENTO_ESTOURADO"],
+            metadataOrc,
+            24 * 31,
+          );
+          if (jaAvisado) continue;
+
+          await db.insert(notificacoes).values({
+            userId, tipo, severidade: situacao === "estourado" ? "error" : "warning",
+            titulo: situacao === "estourado" ? `Orçamento de ${teto.categoria} estourado` : `Orçamento de ${teto.categoria} em ${percentual}%`,
+            mensagem: situacao === "estourado"
+              ? `Gasto de ${formatarMoeda(gasto)} no mês, ${formatarMoeda(gasto - valorTeto)} acima do orçamento de ${formatarMoeda(valorTeto)}.`
+              : `Gasto de ${formatarMoeda(gasto)} de ${formatarMoeda(valorTeto)} no mês. Restam ${formatarMoeda(valorTeto - gasto)}.`,
+            link: `/planejamento?aba=orcamento`,
+            metadata: { ...metadataOrc, percentual: String(percentual) },
+          });
+          notificacoesCriadas++;
         }
       }
     }

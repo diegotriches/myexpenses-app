@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Bell, CreditCard, Gauge, Wallet, Loader2 } from "lucide-react";
+import { Bell, CreditCard, Gauge, Target, Wallet, Loader2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -123,6 +123,16 @@ export default function NotificacoesPreferencias() {
             ativo={prefs.saldoBaixo}
             desabilitado={salvar.isPending}
             aoMudar={(v) => salvar.mutate({ saldoBaixo: v })}
+          />
+
+          <Linha
+            id="notif-orcamento"
+            icone={<Target size={20} />}
+            titulo="Orçamento por categoria"
+            descricao="Avisa quando o gasto do mês numa categoria passa de 80% do orçamento e quando passa do orçamento (Planejamento)."
+            ativo={prefs.orcamento}
+            desabilitado={salvar.isPending}
+            aoMudar={(v) => salvar.mutate({ orcamento: v })}
           />
 
           <p className="text-xs text-gray-500 dark:text-gray-400">

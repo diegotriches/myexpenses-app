@@ -661,6 +661,8 @@ export const preferenciasNotificacao = pgTable("preferencias_notificacao", {
   limiteCartao: boolean("limite_cartao").notNull().default(true),
   saldoBaixo: boolean("saldo_baixo").notNull().default(true),
   diasAntesVencimento: integer("dias_antes_vencimento").notNull().default(3),
+  // Aviso de orçamento por categoria em 80% e acima de 100% (planejamento, 04/12/2026)
+  orcamento: boolean("orcamento").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -952,5 +954,25 @@ export const planejamentoItens = pgTable(
   },
   (table) => ({
     userMesIdx: index("planejamento_itens_user_mes_idx").on(table.userId, table.mes),
+  }),
+);
+
+// ORÇAMENTOS: teto mensal por categoria de despesa (planejamento, etapa 2, 04/12/2026).
+// O mesmo valor vale para todos os meses e conta tudo da categoria pela data da compra.
+// A categoria é guardada pelo nome, como nas transações; renomear a categoria atualiza aqui.
+export const orcamentos = pgTable(
+  "orcamentos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    categoria: text("categoria").notNull(),
+    valor: numeric("valor", { precision: 14, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    userCategoriaUq: uniqueIndex("orcamentos_user_categoria_uq").on(table.userId, table.categoria),
   }),
 );

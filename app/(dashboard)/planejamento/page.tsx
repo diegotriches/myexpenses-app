@@ -1,31 +1,71 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { BsCalendar3 } from "react-icons/bs";
-import { AlertTriangle, ArrowDownUp, Landmark, Plus, TrendingDown, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, CalendarRange, Landmark, Plus, Target, TrendingDown, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { KpiCard } from "@/components/common/KpiCard";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { AbasSecao } from "@/components/common/AbasSecao";
+import OrcamentoAba from "@/components/planejamento/OrcamentoAba";
+import OrcamentoModal from "@/components/planejamento/OrcamentoModal";
 import ItemPlanejadoModal from "@/components/planejamento/ItemPlanejadoModal";
 import DetalheMesPlanejamento, { nomeMesExtenso } from "@/components/planejamento/DetalheMesPlanejamento";
-import { useExcluirItemPlanejado, useMarcarItemRealizado, usePlanejamento } from "@/hooks/usePlanejamento";
+import { useExcluirItemPlanejado, useMarcarItemRealizado, usePlanejamento, useRemoverOrcamento } from "@/hooks/usePlanejamento";
+import { useCategorias } from "@/hooks/useCategorias";
 import { useMoeda } from "@/hooks/useMoeda";
 import { useNovaMovimentacao } from "@/contexts/NovaMovimentacaoContext";
 import { mensagemDoErro } from "@/services/http";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
-import { rotuloMes, type ItemPlanejado } from "@/utils/planejamento";
+import { rotuloMes, type AcompanhamentoOrcamento, type ItemPlanejado } from "@/utils/planejamento";
 import { cn } from "@/lib/utils";
+
+type Aba = "projecao" | "orcamento";
+const ABAS = [
+  { id: "projecao", rotulo: "Projeção", icone: CalendarRange },
+  { id: "orcamento", rotulo: "Orçamento", icone: Target },
+] as const;
+const abaDoParametro = (p: string | null): Aba => (p === "orcamento" ? "orcamento" : "projecao");
 
 /**
  * Planejamento dos próximos 12 meses: entradas, saídas e saldo projetado, a partir do
- * saldo das contas, faturas, recorrências, médias de gastos e itens planejados à mão.
- * Regras em utils/planejamento.ts.
+ * saldo das contas, faturas, recorrências, médias de gastos e itens planejados à mão; e o
+ * orçamento por categoria (aba própria, ?aba=orcamento). Regras em utils/planejamento.ts.
+ *
+ * useSearchParams() fica no componente interno, dentro de <Suspense> (o build pré-renderiza a página).
  */
 export default function PlanejamentoPage() {
+  return (
+    <Suspense fallback={<div className="page-container p-4 md:p-6"><Skeleton className="h-12 w-64" /></div>}>
+      <PlanejamentoConteudo />
+    </Suspense>
+  );
+}
+
+function PlanejamentoConteudo() {
   const { data, isLoading, error, refetch } = usePlanejamento();
+  const { data: categorias = [] } = useCategorias();
+  const removerOrcamento = useRemoverOrcamento();
+  const searchParams = useSearchParams();
+  const parametroAba = searchParams.get("aba");
+  const [aba, setAba] = useState<Aba>(abaDoParametro(parametroAba));
+  // Outro ?aba= com a página aberta (ex.: clicar num aviso de orçamento): ajusta durante o render
+  const [parametroAnterior, setParametroAnterior] = useState(parametroAba);
+  if (parametroAba !== parametroAnterior) {
+    setParametroAnterior(parametroAba);
+    setAba(abaDoParametro(parametroAba));
+  }
+  const [modalOrcamento, setModalOrcamento] = useState<{
+    aberto: boolean;
+    inicial: { categoria: string; valor: number } | null;
+    /** Sugestão clicada: já escolhe a categoria e o valor, mas é um orçamento novo */
+    sugerida?: { categoria: string; valor?: number };
+  }>({ aberto: false, inicial: null });
+  const [orcamentoARemover, setOrcamentoARemover] = useState<AcompanhamentoOrcamento | null>(null);
   const fmt = useMoeda();
   const { abrirNovaMovimentacao } = useNovaMovimentacao();
   const marcarRealizado = useMarcarItemRealizado();
@@ -65,6 +105,31 @@ export default function PlanejamentoPage() {
   const menor = meses.reduce((min, m) => (m.saldoFinal < min.saldoFinal ? m : min), meses[0]);
   const resultado12 = meses.reduce((s, m) => s + m.resultado, 0);
 
+  const categoriasDespesa = categorias.filter((c) => c.tipo === "saida" || c.tipo === "ambos").map((c) => c.nome);
+  const comOrcamento = new Set(data.orcamentos.map((o) => o.categoria));
+  // Sugestões só de categorias de despesa que existem (o histórico pode ter nome de categoria excluída)
+  const sugestoesOrcamento = data.mediasTotais.filter((s) => categoriasDespesa.includes(s.categoria));
+  const categoriasSemOrcamento = Array.from(new Set(categoriasDespesa)).filter((c) => !comOrcamento.has(c)).sort((a, b) => a.localeCompare(b));
+
+  function trocarAba(nova: Aba) {
+    setAba(nova);
+    // Mantém a aba no endereço sem navegar (voltar e recarregar abrem na mesma aba)
+    const url = new URL(window.location.href);
+    if (nova === "orcamento") url.searchParams.set("aba", "orcamento");
+    else url.searchParams.delete("aba");
+    window.history.replaceState(null, "", url.toString());
+  }
+
+  async function confirmarRemocaoOrcamento() {
+    if (!orcamentoARemover) return;
+    try {
+      await removerOrcamento.mutateAsync(orcamentoARemover.categoria);
+      setOrcamentoARemover(null);
+    } catch {
+      // O aviso de erro já aparece pelo hook
+    }
+  }
+
   function lancar(item: ItemPlanejado) {
     abrirNovaMovimentacao(
       {
@@ -95,9 +160,15 @@ export default function PlanejamentoPage() {
         titulo="Planejamento"
         descricao="Próximos 12 meses: o que deve entrar, o que deve sair e com quanto você fica"
         acoes={
-          <Button className="bg-blue-700 text-white hover:bg-blue-800" onClick={() => setModal({ aberto: true, item: null, mes: selecionado.mes })}>
-            <Plus className="h-4 w-4" />Novo item planejado
-          </Button>
+          aba === "projecao" ? (
+            <Button className="bg-blue-700 text-white hover:bg-blue-800" onClick={() => setModal({ aberto: true, item: null, mes: selecionado.mes })}>
+              <Plus className="h-4 w-4" />Novo item planejado
+            </Button>
+          ) : (
+            <Button className="bg-blue-700 text-white hover:bg-blue-800" onClick={() => setModalOrcamento({ aberto: true, inicial: null })}>
+              <Plus className="h-4 w-4" />Novo orçamento
+            </Button>
+          )
         }
       />
 
@@ -129,6 +200,21 @@ export default function PlanejamentoPage() {
         />
       </div>
 
+      <AbasSecao abas={ABAS} ativa={aba} onChange={trocarAba} ariaLabel="Seções do planejamento" />
+
+      {aba === "orcamento" ? (
+        <div key="orcamento" className="animate-conteudo-in">
+          <OrcamentoAba
+            orcamentos={data.orcamentos}
+            sugestoes={sugestoesOrcamento}
+            nomeMes={nomeMesExtenso(mesAtual)}
+            onNovo={(categoria, valor) => setModalOrcamento({ aberto: true, inicial: null, ...(categoria ? { sugerida: { categoria, valor } } : {}) })}
+            onEditar={(o) => setModalOrcamento({ aberto: true, inicial: { categoria: o.categoria, valor: o.orcamento } })}
+            onRemover={setOrcamentoARemover}
+          />
+        </div>
+      ) : (
+      <div key="projecao" className="animate-conteudo-in space-y-6">
       {/* Os 12 meses: clique para ver o detalhe */}
       <div className="motion-safe:animate-conteudo-in grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {meses.map((m) => {
@@ -174,7 +260,10 @@ export default function PlanejamentoPage() {
         {data.mesesConsiderados > 0
           ? `Receitas e gastos sem recorrência estimados pela média de ${data.mesesConsiderados} ${data.mesesConsiderados === 1 ? "mês" : "meses"} por categoria (no mês atual, só o que falta). Parcelas, recorrências e faturas entram pelo valor exato; o cartão de crédito conta no mês do vencimento da fatura. Um item planejado na mesma categoria desconta da estimativa.`
           : "Ainda não há meses completos para estimar receitas e gastos pela média. Parcelas, recorrências e faturas entram pelo valor exato; o cartão de crédito conta no mês do vencimento da fatura."}
+        {data.orcamentos.length > 0 && " Categorias com orçamento usam o orçamento no lugar da média."}
       </p>
+      </div>
+      )}
 
       <ItemPlanejadoModal
         aberto={modal.aberto}
@@ -183,6 +272,30 @@ export default function PlanejamentoPage() {
         mesInicial={modal.mes}
         item={modal.item}
       />
+
+      <OrcamentoModal
+        aberto={modalOrcamento.aberto}
+        onFechar={() => setModalOrcamento((m) => ({ ...m, aberto: false }))}
+        categorias={categoriasSemOrcamento}
+        sugestoes={sugestoesOrcamento}
+        inicial={modalOrcamento.inicial}
+        categoriaSugerida={modalOrcamento.sugerida}
+      />
+
+      <ConfirmDialog
+        aberto={orcamentoARemover !== null}
+        onFechar={() => setOrcamentoARemover(null)}
+        titulo="Remover orçamento"
+        onConfirmar={confirmarRemocaoOrcamento}
+        textoConfirmar="Remover"
+        carregando={removerOrcamento.isPending}
+      >
+        {orcamentoARemover && (
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            Remover o orçamento de <strong>{orcamentoARemover.categoria}</strong>? A categoria volta a ser estimada pela média na projeção.
+          </p>
+        )}
+      </ConfirmDialog>
 
       <ConfirmDialog
         aberto={aExcluir !== null}

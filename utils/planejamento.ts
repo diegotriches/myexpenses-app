@@ -18,9 +18,15 @@
 //    menos o já lançado); item planejado da mesma categoria e sentido reduz a estimativa.
 //  - Item planejado: vale para o seu mês; lançado, sai da projeção (virou transação);
 //    de mês passado e não lançado, conta no mês atual.
+//  - Orçamento (etapa 2, 04/12/2026): teto mensal por categoria de despesa, o mesmo todo mês,
+//    contando tudo da categoria pela data da compra (à vista, cartão, parcelas, recorrências).
+//    Categoria com orçamento troca a média por "orçamento menos o que já se sabe" no mês:
+//    lançamentos com data no mês (inclui parcelas futuras e o já gasto no mês atual),
+//    recorrências que ainda vão ocorrer no mês e itens planejados.
 
 import type { RecorrenciaAgenda } from "@/utils/agendaUtils";
 import { calcularDataVencimento, calcularFaturaDaTransacao } from "@/utils/faturaUtils";
+import { formatarMoeda } from "@/utils/formatadores";
 
 export const HORIZONTE_MESES = 12;
 export const MESES_MEDIA = 6;
@@ -49,12 +55,31 @@ export interface RecorrenciaPlanejamento extends RecorrenciaAgenda {
   cartaoId: number | null;
 }
 
-/** Lançamento variável (sem parcelas nem recorrências), para a média por categoria */
+/** Lançamento registrado, para as médias por categoria e o acompanhamento do orçamento */
 export interface GastoVariavel {
   tipo: string; // "saida" | "estorno" | "entrada"
   valor: number;
   data: string; // AAAA-MM-DD
   categoria: string | null;
+  /** Parcela ou recorrência: conta no orçamento, mas não na média (entra pelo valor exato) */
+  fixo?: boolean;
+}
+
+/** Teto mensal de uma categoria de despesa (vale para todos os meses) */
+export interface Orcamento {
+  categoria: string;
+  valor: number;
+}
+
+/** Orçamento no mês atual: quanto já foi gasto e quanto já está previsto até o fim do mês */
+export interface AcompanhamentoOrcamento {
+  categoria: string;
+  orcamento: number;
+  gasto: number;
+  /** Gasto + recorrências que ainda vão ocorrer no mês + itens planejados */
+  previsto: number;
+  /** gasto ÷ orçamento × 100 */
+  percentual: number;
 }
 
 export interface ItemPlanejado {
@@ -83,6 +108,8 @@ export interface LinhaPrevisao {
   realizado?: boolean;
   /** Item de mês passado ainda não lançado, contado no mês atual */
   atrasado?: boolean;
+  /** Estimativa pelo orçamento da categoria (no lugar da média) */
+  porOrcamento?: boolean;
 }
 
 export interface MesPlanejamento {
@@ -111,6 +138,10 @@ export interface ResultadoPlanejamento {
   meses: MesPlanejamento[];
   medias: MediaCategoria[];
   mesesConsiderados: number;
+  /** Orçamentos no mês atual, do mais gasto (percentual) para o menos */
+  orcamentos: AcompanhamentoOrcamento[];
+  /** Média de tudo o que se gastou por categoria (inclui parcelas e recorrências): sugestão de orçamento */
+  mediasTotais: MediaCategoria[];
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -166,9 +197,16 @@ const chaveCategoria = (sentido: Sentido, categoria: string | null) => `${sentid
  * completos antes do mês de hoje, contando só a partir do primeiro lançamento (como em
  * gastosUtils). Estorno abate a categoria.
  */
-export function mediaPorCategoria(lancamentos: GastoVariavel[], hoje: string, meses = MESES_MEDIA): { medias: MediaCategoria[]; mesesConsiderados: number } {
+export function mediaPorCategoria(
+  todos: GastoVariavel[],
+  hoje: string,
+  meses = MESES_MEDIA,
+  incluirFixos = false,
+): { medias: MediaCategoria[]; mesesConsiderados: number } {
+  const lancamentos = incluirFixos ? todos : todos.filter((g) => !g.fixo);
   const mesAtual = hoje.slice(0, 7);
-  const primeiro = lancamentos.reduce<string | null>((min, g) => {
+  // Os meses contam desde o primeiro lançamento de qualquer tipo (quando o app começou a ser usado)
+  const primeiro = todos.reduce<string | null>((min, g) => {
     const m = g.data.slice(0, 7);
     return min === null || m < min ? m : min;
   }, null);
@@ -196,7 +234,7 @@ function lancadoNoMesAtual(lancamentos: GastoVariavel[], hoje: string): Map<stri
   const mesAtual = hoje.slice(0, 7);
   const soma = new Map<string, number>();
   for (const g of lancamentos) {
-    if (g.data.slice(0, 7) !== mesAtual) continue;
+    if (g.fixo || g.data.slice(0, 7) !== mesAtual) continue;
     const chave = chaveCategoria(sentidoDe(g.tipo), g.categoria);
     soma.set(chave, (soma.get(chave) ?? 0) + valorNoSentido(g));
   }
@@ -211,6 +249,7 @@ export function projetarPlanejamento(p: {
   recorrencias: RecorrenciaPlanejamento[];
   gastosVariaveis: GastoVariavel[];
   itens: ItemPlanejado[];
+  orcamentos?: Orcamento[];
   horizonte?: number;
 }): ResultadoPlanejamento {
   const meses = mesesDoHorizonte(p.hoje, p.horizonte);
@@ -239,11 +278,17 @@ export function projetarPlanejamento(p: {
     });
   }
 
-  // Recorrências: crédito pela fatura; o resto na data da ocorrência
+  // Recorrências: crédito pela fatura; o resto na data da ocorrência. Para o orçamento,
+  // a ocorrência conta no mês da data (como uma compra), mesmo no crédito
+  const recorrenciaPorMesCategoria = new Map<string, number>();
   for (const r of p.recorrencias) {
     const cartao = r.formaPagamento === "cartao" && r.cartaoId !== null ? cartaoPorId.get(r.cartaoId) : undefined;
     const noCredito = cartao?.tipo === "credito";
     for (const data of ocorrenciasRecorrencia(r, p.hoje, ultimoMes)) {
+      if (r.tipo === "saida") {
+        const chaveOrc = `${data.slice(0, 7)}|${chaveCategoria("saida", r.categoria)}`;
+        recorrenciaPorMesCategoria.set(chaveOrc, (recorrenciaPorMesCategoria.get(chaveOrc) ?? 0) + Number(r.valor));
+      }
       let mes = data.slice(0, 7);
       let detalhe = r.categoria && r.descricao ? r.categoria : "Recorrente";
       if (noCredito && cartao) {
@@ -291,12 +336,44 @@ export function projetarPlanejamento(p: {
     }
   }
 
-  // Estimativa dos lançamentos variáveis (gastos e receitas), por categoria
+  // Lançamentos já registrados por mês e categoria (todos, inclusive parcelas futuras)
+  const lancadoPorMesCategoria = new Map<string, number>();
+  for (const g of p.gastosVariaveis) {
+    if (sentidoDe(g.tipo) !== "saida" || g.data.slice(0, 7) < mesAtual) continue;
+    const chave = `${g.data.slice(0, 7)}|${chaveCategoria("saida", g.categoria)}`;
+    lancadoPorMesCategoria.set(chave, (lancadoPorMesCategoria.get(chave) ?? 0) + valorNoSentido(g));
+  }
+  const orcamentoPorChave = new Map((p.orcamentos ?? []).filter((o) => o.valor > 0).map((o) => [chaveCategoria("saida", o.categoria), o]));
+  /** O que já se sabe de uma categoria num mês: lançado + recorrências que faltam + planejado */
+  const conhecido = (mes: string, chave: string) => ({
+    lancado: lancadoPorMesCategoria.get(`${mes}|${chave}`) ?? 0,
+    recorrencias: recorrenciaPorMesCategoria.get(`${mes}|${chave}`) ?? 0,
+    planejado: planejadoPorMesCategoria.get(`${mes}|${chave}`) ?? 0,
+  });
+
+  // Estimativa: categoria com orçamento usa o orçamento; as demais, a média
   const { medias, mesesConsiderados } = mediaPorCategoria(p.gastosVariaveis, p.hoje);
   const jaLancado = lancadoNoMesAtual(p.gastosVariaveis, p.hoje);
   for (const mes of meses) {
+    for (const [chave, o] of orcamentoPorChave) {
+      const c = conhecido(mes, chave);
+      const valor = r2(Math.max(0, o.valor - c.lancado - c.recorrencias - c.planejado));
+      if (valor <= 0) continue;
+      adicionar(mes, {
+        id: `orcamento-${mes}-${chave}`,
+        origem: "estimativa",
+        descricao: o.categoria,
+        detalhe: `Restante do orçamento de ${formatarMoeda(o.valor)}`,
+        categoria: o.categoria,
+        data: null,
+        valor,
+        sentido: "saida",
+        porOrcamento: true,
+      });
+    }
     for (const { categoria, media, sentido } of medias) {
       const chave = chaveCategoria(sentido, categoria);
+      if (orcamentoPorChave.has(chave)) continue;
       const descontos = (mes === mesAtual ? jaLancado.get(chave) ?? 0 : 0) + (planejadoPorMesCategoria.get(`${mes}|${chave}`) ?? 0);
       const valor = r2(Math.max(0, media - descontos));
       if (valor <= 0) continue;
@@ -333,7 +410,29 @@ export function projetarPlanejamento(p: {
     };
   });
 
-  return { hoje: p.hoje, saldoAtual: r2(p.saldoAtual), meses: resultado, medias, mesesConsiderados };
+  // Acompanhamento do mês atual
+  const orcamentos: AcompanhamentoOrcamento[] = [...orcamentoPorChave].map(([chave, o]) => {
+    const c = conhecido(mesAtual, chave);
+    const gasto = r2(c.lancado);
+    return {
+      categoria: o.categoria,
+      orcamento: r2(o.valor),
+      gasto,
+      previsto: r2(gasto + c.recorrencias + c.planejado),
+      percentual: o.valor > 0 ? Math.round((gasto / o.valor) * 100) : 0,
+    };
+  }).sort((a, b) => b.percentual - a.percentual || a.categoria.localeCompare(b.categoria));
+
+  const mediasTotais = mediaPorCategoria(p.gastosVariaveis, p.hoje, MESES_MEDIA, true).medias.filter((m) => m.sentido === "saida");
+
+  return { hoje: p.hoje, saldoAtual: r2(p.saldoAtual), meses: resultado, medias, mesesConsiderados, orcamentos, mediasTotais };
+}
+
+/** Situação de um orçamento pelo percentual gasto: aviso a partir de 80%, estourado acima de 100% */
+export function situacaoOrcamento(percentual: number): "ok" | "atencao" | "estourado" {
+  if (percentual > 100) return "estourado";
+  if (percentual >= 80) return "atencao";
+  return "ok";
 }
 
 /** Nome do mês para a tela: "dez/2026" */

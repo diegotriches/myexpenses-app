@@ -64,3 +64,19 @@ export function useExcluirItemPlanejado() {
     "Erro ao excluir o item planejado",
   );
 }
+
+export function useDefinirOrcamento() {
+  return useMutacaoItem(
+    (dados: { categoria: string; valor: number }) => planejamentoService.definirOrcamento(dados),
+    "Orçamento salvo",
+    "Erro ao salvar o orçamento",
+  );
+}
+
+export function useRemoverOrcamento() {
+  return useMutacaoItem(
+    (categoria: string) => planejamentoService.removerOrcamento(categoria),
+    "Orçamento removido",
+    "Erro ao remover o orçamento",
+  );
+}

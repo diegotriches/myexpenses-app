@@ -3,13 +3,13 @@
 // Reúne os dados do usuário e calcula a projeção dos próximos meses. A regra fica em
 // utils/planejamento.ts (pura, com testes); aqui só se busca e se converte.
 
-import { and, asc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { cartoes, contas, faturas, planejamentoItens, recorrencias, transacoes } from "@/db/schema";
+import { cartoes, contas, faturas, orcamentos, planejamentoItens, recorrencias, transacoes } from "@/db/schema";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { intervaloMesUtc } from "@/utils/dateUtils";
 import {
-  MESES_MEDIA, projetarPlanejamento,
+  HORIZONTE_MESES, MESES_MEDIA, projetarPlanejamento,
   type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento, type ResultadoPlanejamento,
 } from "@/utils/planejamento";
 
@@ -18,28 +18,32 @@ const dia = (d: Date) => d.toISOString().slice(0, 10);
 export async function calcularPlanejamento(userId: string): Promise<ResultadoPlanejamento> {
   const hoje = hojeBrt();
   const [ano, mes] = hoje.split("-").map(Number);
-  // Gastos dos meses da média e do mês atual (o atual abate a estimativa do que falta)
-  const { inicio, fimExclusivo } = intervaloMesUtc(ano, mes, MESES_MEDIA);
+  // Lançamentos dos meses da média até o fim do horizonte: a média usa os meses passados;
+  // o mês atual e os futuros (parcelas já lançadas) entram no orçamento
+  const { inicio } = intervaloMesUtc(ano, mes, MESES_MEDIA);
+  const { fimExclusivo } = intervaloMesUtc(ano, mes + HORIZONTE_MESES - 1);
 
-  const [contasAtivas, cartoesUsuario, faturasAbertas, recorrenciasAtivas, gastos, itens] = await Promise.all([
+  const [contasAtivas, cartoesUsuario, faturasAbertas, recorrenciasAtivas, gastos, itens, tetos] = await Promise.all([
     db.select({ saldo: contas.saldoAtual }).from(contas).where(and(eq(contas.userId, userId), eq(contas.ativo, true))),
     db.select().from(cartoes).where(eq(cartoes.userId, userId)),
     db.select().from(faturas).where(and(eq(faturas.userId, userId), eq(faturas.paga, false))),
     db.select().from(recorrencias).where(and(eq(recorrencias.userId, userId), eq(recorrencias.ativa, true))),
-    // Variáveis (gastos e receitas): sem parcelas nem recorrências (essas entram pelo valor exato)
-    db.select({ tipo: transacoes.tipo, valor: transacoes.valor, data: transacoes.data, categoria: transacoes.categoria })
+    // Gastos e receitas; parcela e recorrência ficam marcadas como fixas (contam no orçamento,
+    // não na média, porque entram na projeção pelo valor exato)
+    db.select({
+      tipo: transacoes.tipo, valor: transacoes.valor, data: transacoes.data, categoria: transacoes.categoria,
+      parcelado: transacoes.parcelado, recorrente: transacoes.recorrente,
+      origemRecorrenciaId: transacoes.origemRecorrenciaId, recorrenciaId: transacoes.recorrenciaId,
+    })
       .from(transacoes)
       .where(and(
         eq(transacoes.userId, userId),
         gte(transacoes.data, inicio),
         lt(transacoes.data, fimExclusivo),
         inArray(transacoes.tipo, ["saida", "estorno", "entrada"]),
-        or(eq(transacoes.parcelado, false), isNull(transacoes.parcelado)),
-        or(eq(transacoes.recorrente, false), isNull(transacoes.recorrente)),
-        isNull(transacoes.origemRecorrenciaId),
-        isNull(transacoes.recorrenciaId),
       )),
     db.select().from(planejamentoItens).where(eq(planejamentoItens.userId, userId)).orderBy(asc(planejamentoItens.mes)),
+    db.select({ categoria: orcamentos.categoria, valor: orcamentos.valor }).from(orcamentos).where(eq(orcamentos.userId, userId)),
   ]);
 
   const cartaoPorId = new Map(cartoesUsuario.map((c) => [c.id, c]));
@@ -73,6 +77,7 @@ export async function calcularPlanejamento(userId: string): Promise<ResultadoPla
     valor: Number(g.valor),
     data: dia(g.data),
     categoria: g.categoria,
+    fixo: !!g.parcelado || !!g.recorrente || g.origemRecorrenciaId !== null || g.recorrenciaId !== null,
   }));
 
   const listaItens: ItemPlanejado[] = itens.map((i) => ({
@@ -104,5 +109,6 @@ export async function calcularPlanejamento(userId: string): Promise<ResultadoPla
     recorrencias: listaRecorrencias,
     gastosVariaveis: listaGastos,
     itens: listaItens,
+    orcamentos: tetos.map((t) => ({ categoria: t.categoria, valor: Number(t.valor) })),
   });
 }

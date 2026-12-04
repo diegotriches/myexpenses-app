@@ -151,7 +151,7 @@ export default function DetalheMesPlanejamento({ mes, mesAtual, onPlanejar, onEd
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-gray-900 dark:text-white">{entrada ? "Receitas variáveis" : "Gastos variáveis"} (estimativa)</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              {linhas.length} {linhas.length === 1 ? "categoria" : "categorias"} · média dos últimos meses
+              {linhas.length} {linhas.length === 1 ? "categoria" : "categorias"} · {linhas.some((l) => l.porOrcamento) ? "média e orçamentos" : "média dos últimos meses"}
             </p>
           </div>
           <span className={cn("shrink-0 text-sm font-semibold tabular-nums", entrada ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>
@@ -163,7 +163,14 @@ export default function DetalheMesPlanejamento({ mes, mesAtual, onPlanejar, onEd
           <ul className="ml-11 divide-y border-l pl-3 dark:divide-gray-800 dark:border-gray-800">
             {linhas.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-                <span className="min-w-0 truncate text-gray-700 dark:text-gray-300">{l.descricao}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-gray-700 dark:text-gray-300">{l.descricao}</span>
+                  {l.porOrcamento && (
+                    <span className="shrink-0 rounded bg-blue-50 px-1.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" title={l.detalhe ?? undefined}>
+                      orçamento
+                    </span>
+                  )}
+                </span>
                 <span className="shrink-0 tabular-nums text-gray-600 dark:text-gray-400">{sinal}{fmt(l.valor)}</span>
               </li>
             ))}

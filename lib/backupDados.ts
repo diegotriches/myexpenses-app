@@ -26,6 +26,7 @@ import {
   notas,
   notificacoes,
   operacoesRv,
+  orcamentos,
   planejamentoItens,
   preferences,
   preferenciasNotificacao,
@@ -66,10 +67,11 @@ const CHAVES_LISTA = [
   "irDarfRv",
   "cotacoesManuaisRv",
   "planejamentoItens",
+  "orcamentos",
 ] as const;
 
 // Seções que entraram depois da versão 3.0.0: arquivo sem elas é aceito, com a seção vazia
-const CHAVES_OPCIONAIS: readonly ChaveLista[] = ["planejamentoItens"];
+const CHAVES_OPCIONAIS: readonly ChaveLista[] = ["planejamentoItens", "orcamentos"];
 
 type ChaveLista = (typeof CHAVES_LISTA)[number];
 type Linha = Record<string, unknown>;
@@ -145,6 +147,7 @@ export async function gerarArquivoBackup(
     irDarfDados,
     cotacoesManuaisDados,
     planejamentoDados,
+    orcamentosDados,
   ] = await Promise.all([
     db.select().from(categorias).where(eq(categorias.userId, userId)),
     db.select().from(contas).where(eq(contas.userId, userId)),
@@ -168,6 +171,7 @@ export async function gerarArquivoBackup(
     db.select().from(irDarfRv).where(eq(irDarfRv.userId, userId)),
     db.select().from(cotacoesManuaisRv).where(eq(cotacoesManuaisRv.userId, userId)),
     db.select().from(planejamentoItens).where(eq(planejamentoItens.userId, userId)),
+    db.select().from(orcamentos).where(eq(orcamentos.userId, userId)),
   ]);
 
   // Filhas de aplicações não têm userId: são buscadas pelas aplicações do usuário
@@ -205,6 +209,7 @@ export async function gerarArquivoBackup(
     irDarfRv: irDarfDados,
     cotacoesManuaisRv: cotacoesManuaisDados,
     planejamentoItens: planejamentoDados,
+    orcamentos: orcamentosDados,
     preferences: preferencesDados[0] ?? null,
   };
 
@@ -315,6 +320,7 @@ async function apagarDadosUsuario(tx: Transacao, userId: string) {
   await tx.delete(irDarfRv).where(eq(irDarfRv.userId, userId));
   await tx.delete(cotacoesManuaisRv).where(eq(cotacoesManuaisRv.userId, userId));
   await tx.delete(planejamentoItens).where(eq(planejamentoItens.userId, userId));
+  await tx.delete(orcamentos).where(eq(orcamentos.userId, userId));
   await tx.delete(faturas).where(eq(faturas.userId, userId));
   await tx.delete(transacoes).where(eq(transacoes.userId, userId));
   await tx.delete(recorrencias).where(eq(recorrencias.userId, userId));
@@ -508,6 +514,7 @@ export async function substituirDadosUsuario(userId: string, data: DadosBackup):
       if (grupo && !gruposPlanejamento.has(grupo)) gruposPlanejamento.set(grupo, crypto.randomUUID());
       return { grupoId: grupo ? gruposPlanejamento.get(grupo) : null };
     });
+    await inserirComUuid(orcamentos, "orcamentos", data.orcamentos);
   });
 
   return resultados;

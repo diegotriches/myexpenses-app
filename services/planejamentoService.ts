@@ -27,6 +27,15 @@ export const planejamentoService = {
   },
 
   /** proximos: também os meses seguintes do mesmo grupo ainda não lançados */
+  /** Cria ou troca o orçamento (teto mensal) da categoria */
+  definirOrcamento(dados: { categoria: string; valor: number }) {
+    return requisicao<{ ok: boolean }>("/api/planejamento/orcamentos", comJson("POST", dados), "Erro ao salvar o orçamento");
+  },
+
+  removerOrcamento(categoria: string) {
+    return requisicao<{ ok: boolean }>(`/api/planejamento/orcamentos/${encodeURIComponent(categoria)}`, { method: "DELETE" }, "Erro ao remover o orçamento");
+  },
+
   excluirItem(id: string, proximos: boolean) {
     return requisicao<{ ok: boolean }>(`/api/planejamento/itens/${id}${proximos ? "?proximos=1" : ""}`, { method: "DELETE" }, "Erro ao excluir o item planejado");
   },

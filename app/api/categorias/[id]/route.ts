@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { categorias, transacoes, recorrencias } from "@/db/schema";
+import { categorias, transacoes, recorrencias, planejamentoItens, orcamentos } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import {
@@ -146,6 +146,27 @@ export async function PUT(
             eq(recorrencias.categoria, atual.nome),
             eq(recorrencias.tipo, tipoMov),
           ));
+
+        // Planejamento: itens planejados e orçamento guardam o nome, como as transações
+        await db
+          .update(planejamentoItens)
+          .set({ categoria: nome, updatedAt: new Date() })
+          .where(and(
+            eq(planejamentoItens.userId, userId),
+            eq(planejamentoItens.categoria, atual.nome),
+            eq(planejamentoItens.tipo, tipoMov === "entrada" ? "entrada" : "saida"),
+          ));
+        if (tipoMov === "saida") {
+          // Já existe orçamento com o nome novo: ele vale, e o antigo sai (o nome é único por usuário)
+          const [jaTem] = await db.select({ id: orcamentos.id }).from(orcamentos)
+            .where(and(eq(orcamentos.userId, userId), eq(orcamentos.categoria, nome))).limit(1);
+          if (jaTem) {
+            await db.delete(orcamentos).where(and(eq(orcamentos.userId, userId), eq(orcamentos.categoria, atual.nome)));
+          } else {
+            await db.update(orcamentos).set({ categoria: nome, updatedAt: new Date() })
+              .where(and(eq(orcamentos.userId, userId), eq(orcamentos.categoria, atual.nome)));
+          }
+        }
       }
     }
 
@@ -217,9 +238,22 @@ export async function DELETE(
       // Outra categoria de mesmo nome ainda cobre esse tipo: nada a mover
       if (await outraCategoriaCobre(userId, categoria, tipoMov)) continue;
 
+      // Orçamento da categoria excluída sai: somá-lo ao destino distorceria o teto dele
+      if (tipoMov === "saida") {
+        await db.delete(orcamentos).where(and(eq(orcamentos.userId, userId), eq(orcamentos.categoria, categoria.nome)));
+      }
+
+      // Itens planejados vão para o destino, como as transações (o destino é criado se preciso)
+      const [itemPlanejado] = await db.select({ id: planejamentoItens.id }).from(planejamentoItens)
+        .where(and(
+          eq(planejamentoItens.userId, userId),
+          eq(planejamentoItens.categoria, categoria.nome),
+          eq(planejamentoItens.tipo, tipoMov === "entrada" ? "entrada" : "saida"),
+        )).limit(1);
+
       // Só cria/usa a categoria de destino se houver algo pra mover
       const uso = await contarUso(userId, categoria.nome, tipoMov);
-      if (uso.transacoes === 0 && uso.recorrencias === 0) continue;
+      if (uso.transacoes === 0 && uso.recorrencias === 0 && !itemPlanejado) continue;
 
       const destino = await garantirCategoriaDestino(userId, tipoMov);
       destinos.push(destino.nome);
@@ -247,6 +281,15 @@ export async function DELETE(
         ))
         .returning({ id: recorrencias.id });
       recorrenciasMovidas += recMovidas.length;
+
+      await db
+        .update(planejamentoItens)
+        .set({ categoria: destino.nome, updatedAt: new Date() })
+        .where(and(
+          eq(planejamentoItens.userId, userId),
+          eq(planejamentoItens.categoria, categoria.nome),
+          eq(planejamentoItens.tipo, tipoMov === "entrada" ? "entrada" : "saida"),
+        ));
     }
 
     // 🔐 Só agora apaga a categoria

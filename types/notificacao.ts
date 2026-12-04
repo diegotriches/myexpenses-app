@@ -11,7 +11,9 @@ export type TipoNotificacao =
   | "BACKUP_INATIVO"
   | "RECORRENCIA_SALDO_NEGATIVO"
   | "RECORRENCIA_LIMITE_EXCEDIDO"
-  | "RECORRENCIA_ERRO";
+  | "RECORRENCIA_ERRO"
+  | "ORCAMENTO_80"
+  | "ORCAMENTO_ESTOURADO";
 
 export type SeveridadeNotificacao = "info" | "warning" | "error" | "success";
 
@@ -42,6 +44,8 @@ export interface PreferenciasNotificacao {
   limiteCartao: boolean;
   saldoBaixo: boolean;
   diasAntesVencimento: number;
+  /** Aviso de orçamento por categoria (80% e acima de 100%) */
+  orcamento: boolean;
 }
 
 export interface NotificacoesResponse {

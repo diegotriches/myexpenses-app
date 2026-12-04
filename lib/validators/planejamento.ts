@@ -24,3 +24,9 @@ export const esquemaNovoItem = z.object({
 export const esquemaEditarItem = z.object(camposItem);
 
 export const esquemaRealizado = z.object({ realizado: z.boolean({ message: "Informe se foi lançado" }) });
+
+/** Orçamento de uma categoria de despesa: teto mensal, o mesmo para todos os meses */
+export const esquemaOrcamento = z.object({
+  categoria: z.string({ message: "Escolha a categoria" }).trim().min(1, "Escolha a categoria").max(100),
+  valor: z.coerce.number({ message: "Valor inválido" }).positive("Informe um valor maior que zero").max(100_000_000, "Valor alto demais"),
+});

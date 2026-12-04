@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, projetarPlanejamento, rotuloMes, somarMeses,
+  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, projetarPlanejamento, rotuloMes, situacaoOrcamento, somarMeses,
   type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento,
 } from "@/utils/planejamento";
 
@@ -136,5 +136,58 @@ describe("projetarPlanejamento", () => {
     expect(r.meses[0].saidas).toBe(900);
     expect(r.meses[0].linhas.find((l) => l.descricao === "IPVA")).toMatchObject({ atrasado: true });
     expect(r.meses[0].linhas.find((l) => l.descricao === "Bônus")).toMatchObject({ realizado: true });
+  });
+});
+
+describe("orçamento por categoria", () => {
+  const g = (data: string, valor: number, categoria: string, extra: Partial<GastoVariavel> = {}): GastoVariavel => ({ data, valor, categoria, tipo: "saida", ...extra });
+
+  it("troca a média pelo restante do orçamento, descontando lançado, recorrências e planejado", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE,
+      gastosVariaveis: [
+        g("2026-11-10", 1000, "Restaurantes"),              // média seria 1000
+        g("2026-12-02", 150, "Restaurantes"),               // já gasto no mês atual
+        g("2027-01-15", 100, "Restaurantes", { fixo: true }), // parcela futura em janeiro
+      ],
+      recorrencias: [rec({ id: "clube", descricao: "Clube do vinho", categoria: "Restaurantes", valor: 50, tipo: "saida", diaDoMes: 20 })],
+      itens: [{ id: "j", grupoId: null, mes: "2027-02-01", tipo: "saida", descricao: "Jantar", valor: 200, categoria: "Restaurantes", realizado: false }],
+      orcamentos: [{ categoria: "Restaurantes", valor: 600 }],
+    });
+    // dez: 600 − 150 gastos − 50 da recorrência dia 20
+    expect(r.meses[0].linhas.find((l) => l.porOrcamento)?.valor).toBe(400);
+    // jan: 600 − 100 da parcela − 50 da recorrência
+    expect(r.meses[1].linhas.find((l) => l.porOrcamento)?.valor).toBe(450);
+    // fev: 600 − 50 − 200 planejados
+    expect(r.meses[2].linhas.find((l) => l.porOrcamento)?.valor).toBe(350);
+    // a média da categoria não entra mais
+    expect(r.meses[3].linhas.filter((l) => l.categoria === "Restaurantes" && l.origem === "estimativa")).toHaveLength(1);
+    expect(r.meses[3].linhas.find((l) => l.porOrcamento)?.detalhe).toMatch(/Restante do orçamento de R\$\s600,00/);
+  });
+
+  it("acompanhamento do mês atual: gasto (tudo da categoria), previsto e percentual", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE,
+      gastosVariaveis: [
+        g("2026-12-01", 300, "Mercado"),
+        g("2026-12-03", 200, "Mercado", { fixo: true }),     // parcela do mês conta no orçamento
+        g("2026-12-03", 50, "Mercado", { tipo: "estorno" }),  // estorno abate
+      ],
+      itens: [{ id: "c", grupoId: null, mes: "2026-12-01", tipo: "saida", descricao: "Ceia", valor: 100, categoria: "Mercado", realizado: false }],
+      orcamentos: [{ categoria: "Mercado", valor: 500 }, { categoria: "Lazer", valor: 0 }],
+    });
+    expect(r.orcamentos).toEqual([{ categoria: "Mercado", orcamento: 500, gasto: 450, previsto: 550, percentual: 90 }]);
+    expect(situacaoOrcamento(90)).toBe("atencao");
+    expect(situacaoOrcamento(79)).toBe("ok");
+    expect(situacaoOrcamento(101)).toBe("estourado");
+  });
+
+  it("sugestão de orçamento: média de tudo o que se gastou na categoria, com parcelas e recorrências", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE,
+      gastosVariaveis: [g("2026-10-10", 300, "Assinaturas", { fixo: true }), g("2026-11-10", 100, "Assinaturas")],
+    });
+    expect(r.mediasTotais).toEqual([{ categoria: "Assinaturas", media: 200, sentido: "saida" }]);
+    expect(r.medias).toEqual([{ categoria: "Assinaturas", media: 50, sentido: "saida" }]); // só a variável
   });
 });

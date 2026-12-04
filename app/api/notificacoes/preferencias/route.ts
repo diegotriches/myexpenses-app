@@ -61,6 +61,7 @@ export async function PUT(req: NextRequest) {
       'faturas',
       'limiteCartao',
       'saldoBaixo',
+      'orcamento',
     ];
 
     for (const campo of camposBooleanos) {

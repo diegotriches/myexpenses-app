@@ -87,6 +87,8 @@ export function useAtualizarCategoria(options: MutationOptions = {}) {
       queryClient.invalidateQueries({ queryKey: ["transacoes"] });
       queryClient.invalidateQueries({ queryKey: ["recorrencias"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      // Itens planejados e orçamentos guardam o nome da categoria
+      queryClient.invalidateQueries({ queryKey: ["planejamento"] });
       
       if (showToast) {
         toast({
