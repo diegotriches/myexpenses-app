@@ -42,7 +42,7 @@ const TopMenu = ({ isCollapsed, toggleSidebar }: TopMenuProps) => {
   const { abrirNovaMovimentacao } = useNovaMovimentacao();
   // O mês global não afeta Ajustes, Perfil e Notificações: o seletor some nessas páginas
   const pathname = usePathname();
-  const mostraPeriodo = !["/ajustes", "/perfil", "/notificacoes"].some((p) => pathname?.startsWith(p));
+  const mostraPeriodo = !["/ajustes", "/perfil", "/notificacoes", "/planejamento"].some((p) => pathname?.startsWith(p));
 
 
   // Alternar devolve ao tema do sistema quando o destino coincide com ele (utils/tema.ts)

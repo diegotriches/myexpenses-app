@@ -22,6 +22,7 @@ import {
   BsFillGearFill,
   BsShop, // Ícone para Estabelecimentos
   BsPiggyBank, // ✅ NOVO: ícone para Aplicações
+  BsCalendar3,
 } from "react-icons/bs";
 import { MdOutlineAutoGraph } from "react-icons/md";
 import { Menu, ChevronRight } from "lucide-react";
@@ -96,6 +97,7 @@ const Sidebar = ({ isCollapsed }: SidebarProps) => {
       links: [
         { href: "/dashboard",  icon: BsHouse,         label: "Dashboard"     },
         { href: "/transacoes", icon: BsArrowLeftRight, label: "Movimentações" },
+        { href: "/planejamento", icon: BsCalendar3,   label: "Planejamento"  },
       ],
     },
     {

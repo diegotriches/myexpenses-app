@@ -62,6 +62,7 @@ export const config = {
     "/estabelecimentos/:path*",
     "/notificacoes/:path*",
     "/perfil/:path*",
+    "/planejamento/:path*",
     "/resumo-anual/:path*",
     "/transacoes/:path*",
 
@@ -79,6 +80,7 @@ export const config = {
     "/api/import/:path*",
     "/api/notas/:path*",
     "/api/notificacoes/:path*",
+    "/api/planejamento/:path*",
     "/api/parcelamentos/:path*",
     "/api/preferences/:path*",
     "/api/recorrencias/:path*",

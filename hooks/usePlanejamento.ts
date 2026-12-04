@@ -1,0 +1,66 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { planejamentoService, type DadosItemPlanejado } from "@/services/planejamentoService";
+import { useToast } from "@/hooks/use-toast";
+import { mensagemDoErro } from "@/services/http";
+
+/**
+ * Projeção dos próximos meses. Recalculada sempre que a página abre: depende de saldo,
+ * faturas, recorrências e transações, que mudam em outras telas.
+ */
+export function usePlanejamento() {
+  return useQuery({
+    queryKey: ["planejamento"],
+    queryFn: () => planejamentoService.obter(),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
+function useMutacaoItem<V>(fn: (v: V) => Promise<unknown>, sucesso: string, falha: string) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["planejamento"] });
+      if (sucesso) toast({ title: sucesso });
+    },
+    onError: (erro) => {
+      toast({ title: falha, description: mensagemDoErro(erro, "Sem conexão com o servidor. Tente de novo."), variant: "destructive" });
+    },
+  });
+}
+
+export function useCriarItemPlanejado() {
+  return useMutacaoItem(
+    (dados: DadosItemPlanejado & { repetirMeses: number }) => planejamentoService.criarItem(dados),
+    "Item planejado salvo",
+    "Erro ao salvar o item planejado",
+  );
+}
+
+export function useEditarItemPlanejado() {
+  return useMutacaoItem(
+    ({ id, dados }: { id: string; dados: DadosItemPlanejado }) => planejamentoService.editarItem(id, dados),
+    "Item planejado atualizado",
+    "Erro ao atualizar o item planejado",
+  );
+}
+
+export function useMarcarItemRealizado() {
+  return useMutacaoItem(
+    ({ id, realizado }: { id: string; realizado: boolean }) => planejamentoService.marcarRealizado(id, realizado),
+    "",
+    "Erro ao atualizar o item planejado",
+  );
+}
+
+export function useExcluirItemPlanejado() {
+  return useMutacaoItem(
+    ({ id, proximos }: { id: string; proximos: boolean }) => planejamentoService.excluirItem(id, proximos),
+    "Item planejado excluído",
+    "Erro ao excluir o item planejado",
+  );
+}

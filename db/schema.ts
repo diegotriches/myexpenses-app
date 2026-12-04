@@ -928,3 +928,29 @@ export const tentativasAcesso = pgTable(
     chaveDataIdx: index("tentativas_acesso_chave_data_idx").on(table.chave, table.criadoEm),
   }),
 );
+
+// PLANEJAMENTO: itens planejados à mão para meses futuros (IPVA, 13º, viagem...).
+// Uma linha por mês; "repetir por N meses" cria N linhas com o mesmo grupo_id.
+// Lançado (realizado), o item vira transação e sai da projeção. Regras em utils/planejamento.ts.
+export const planejamentoItens = pgTable(
+  "planejamento_itens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Itens criados juntos ("repetir por N meses"); não aponta para outro registro
+    grupoId: uuid("grupo_id"),
+    mes: date("mes").notNull(), // primeiro dia do mês, AAAA-MM-01
+    tipo: text("tipo", { enum: ["entrada", "saida"] }).notNull(),
+    descricao: varchar("descricao", { length: 100 }).notNull(),
+    valor: numeric("valor", { precision: 14, scale: 2 }).notNull(),
+    categoria: text("categoria"),
+    realizado: boolean("realizado").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    userMesIdx: index("planejamento_itens_user_mes_idx").on(table.userId, table.mes),
+  }),
+);

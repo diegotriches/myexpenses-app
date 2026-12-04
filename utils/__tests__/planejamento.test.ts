@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import {
+  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, projetarPlanejamento, rotuloMes, somarMeses,
+  type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento,
+} from "@/utils/planejamento";
+
+const HOJE = "2026-12-04";
+
+const rec = (extra: Partial<RecorrenciaPlanejamento>): RecorrenciaPlanejamento => ({
+  id: "r1", descricao: "Salário", categoria: "Salário", valor: 5000, tipo: "entrada", formaPagamento: "pix",
+  diaDoMes: 5, dataInicio: "2026-01-05", ativa: true, repeticoesTotal: null, repeticoesGeradas: 0,
+  ultimaGeracaoMes: null, ultimaGeracaoAno: null, cartaoId: null, ...extra,
+});
+
+const credito: CartaoPlanejamento = { id: 7, nome: "Nubank", tipo: "credito", diaFechamento: 5, diaVencimento: 12 };
+
+const vazio = { saldoAtual: 0, faturas: [], cartoes: [credito], recorrencias: [], gastosVariaveis: [], itens: [] };
+
+describe("meses", () => {
+  it("horizonte de 12 meses a partir do mês atual, atravessando o ano", () => {
+    const m = mesesDoHorizonte(HOJE);
+    expect(m).toHaveLength(12);
+    expect(m[0]).toBe("2026-12");
+    expect(m[11]).toBe("2027-11");
+    expect(somarMeses("2026-01", -1)).toBe("2025-12");
+    expect(rotuloMes("2027-03")).toBe("mar/2027");
+  });
+});
+
+describe("ocorrenciasRecorrencia", () => {
+  it("uma por mês, a partir de hoje, com o dia limitado ao fim do mês", () => {
+    expect(ocorrenciasRecorrencia(rec({ diaDoMes: 31 }), "2027-01-15", "2027-04")).toEqual(["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
+  });
+
+  it("dia de hoje já passado fica para o mês seguinte; mês já gerado também", () => {
+    expect(ocorrenciasRecorrencia(rec({ diaDoMes: 2 }), HOJE, "2027-02")).toEqual(["2027-01-02", "2027-02-02"]);
+    expect(ocorrenciasRecorrencia(rec({ diaDoMes: 10, ultimaGeracaoMes: 12, ultimaGeracaoAno: 2026 }), HOJE, "2027-01")).toEqual(["2027-01-10"]);
+  });
+
+  it("respeita o total de repetições, o início e a recorrência inativa", () => {
+    expect(ocorrenciasRecorrencia(rec({ repeticoesTotal: 10, repeticoesGeradas: 8 }), HOJE, "2027-06")).toEqual(["2026-12-05", "2027-01-05"]);
+    expect(ocorrenciasRecorrencia(rec({ dataInicio: "2027-03-01" }), HOJE, "2027-04")).toEqual(["2027-03-05", "2027-04-05"]);
+    expect(ocorrenciasRecorrencia(rec({ ativa: false }), HOJE, "2027-04")).toEqual([]);
+  });
+});
+
+describe("mediaPorCategoria", () => {
+  const g = (data: string, valor: number, categoria = "Mercado", tipo = "saida"): GastoVariavel => ({ data, valor, categoria, tipo });
+
+  it("média dos meses completos anteriores, só desde o primeiro gasto, com estorno abatendo", () => {
+    const { medias, mesesConsiderados } = mediaPorCategoria([
+      g("2026-10-10", 300), g("2026-11-03", 500), g("2026-11-20", 100, "Mercado", "estorno"),
+      g("2026-12-01", 999), // mês atual: fora da média
+    ], HOJE);
+    expect(mesesConsiderados).toBe(2); // outubro e novembro
+    expect(medias).toEqual([{ categoria: "Mercado", media: 350, sentido: "saida" }]);
+  });
+});
+
+describe("receitas variáveis", () => {
+  it("receita lançada à mão todo mês entra pela média; no mês atual, só o que falta", () => {
+    const lancamentos: GastoVariavel[] = [
+      { data: "2026-10-05", valor: 4000, categoria: "Salário", tipo: "entrada" },
+      { data: "2026-11-05", valor: 5000, categoria: "Salário", tipo: "entrada" },
+      { data: "2026-12-01", valor: 1000, categoria: "Salário", tipo: "entrada" },
+    ];
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, saldoAtual: 0, gastosVariaveis: lancamentos });
+    expect(r.medias).toEqual([{ categoria: "Salário", media: 4500, sentido: "entrada" }]);
+    expect(r.meses[0]).toMatchObject({ entradas: 3500, estimativaEntradas: 3500, saidas: 0 });
+    expect(r.meses[1]).toMatchObject({ entradas: 4500, saldoFinal: 8000 });
+  });
+
+  it("item planejado de receita na mesma categoria desconta a estimativa", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE,
+      gastosVariaveis: [{ data: "2026-11-05", valor: 4000, categoria: "Salário", tipo: "entrada" }],
+      itens: [{ id: "x", grupoId: null, mes: "2027-01-01", tipo: "entrada", descricao: "13º", valor: 1500, categoria: "Salário", realizado: false }],
+    });
+    expect(r.meses[1].estimativaEntradas).toBe(2500);
+    expect(r.meses[1].entradas).toBe(4000);
+  });
+});
+
+describe("projetarPlanejamento", () => {
+  it("saldo acumula mês a mês com entradas e saídas", () => {
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, saldoAtual: 1000, recorrencias: [rec({}), rec({ id: "r2", descricao: "Aluguel", categoria: "Moradia", valor: 2000, tipo: "saida", diaDoMes: 10 })] });
+    expect(r.meses[0]).toMatchObject({ mes: "2026-12", saldoInicial: 1000, entradas: 5000, saidas: 2000, saldoFinal: 4000 });
+    expect(r.meses[1]).toMatchObject({ saldoInicial: 4000, saldoFinal: 7000 });
+  });
+
+  it("fatura no mês do vencimento; atrasada no mês atual; total zero ou crédito não entra", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE,
+      faturas: [
+        { cartaoId: 7, nomeCartao: "Nubank", mes: 1, ano: 2027, total: 800, diaVencimento: 12 },
+        { cartaoId: 7, nomeCartao: "Nubank", mes: 11, ano: 2026, total: 300, diaVencimento: 12 },
+        { cartaoId: 7, nomeCartao: "Nubank", mes: 2, ano: 2027, total: -50, diaVencimento: 12 },
+      ],
+    });
+    expect(r.meses[0].saidas).toBe(300); // novembro atrasada → dezembro
+    expect(r.meses[0].linhas[0].detalhe).toContain("atrasada");
+    expect(r.meses[1].saidas).toBe(800); // janeiro
+    expect(r.meses[2].saidas).toBe(0);
+  });
+
+  it("recorrência no crédito entra no mês do vencimento da fatura em que cai", () => {
+    // Dia 20 com fechamento no dia 5: cai na fatura do mês seguinte, que vence no dia 12 dela
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, recorrencias: [rec({ id: "s", descricao: "Streaming", valor: 40, tipo: "saida", formaPagamento: "cartao", cartaoId: 7, diaDoMes: 20 })] });
+    expect(r.meses[0].saidas).toBe(0);
+    expect(r.meses[1].linhas.find((l) => l.descricao === "Streaming")?.detalhe).toContain("Fatura Nubank");
+    expect(r.meses[1].saidas).toBe(40);
+  });
+
+  it("estimativa: média por mês; no mês atual, só o que falta; planejado na categoria abate", () => {
+    const gastos: GastoVariavel[] = [
+      { data: "2026-11-10", valor: 600, categoria: "Mercado", tipo: "saida" },
+      { data: "2026-12-02", valor: 250, categoria: "Mercado", tipo: "saida" },
+    ];
+    const itens: ItemPlanejado[] = [
+      { id: "i1", grupoId: null, mes: "2027-01-01", tipo: "saida", descricao: "Ceia", valor: 200, categoria: "Mercado", realizado: false },
+    ];
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, gastosVariaveis: gastos, itens });
+    expect(r.meses[0].estimativa).toBe(350); // 600 − 250 já gastos
+    expect(r.meses[1].estimativa).toBe(400); // 600 − 200 planejados
+    expect(r.meses[1].saidas).toBe(600); // 400 + 200 do item
+    expect(r.meses[2].estimativa).toBe(600);
+  });
+
+  it("item lançado aparece mas não soma; de mês passado e não lançado, conta no mês atual", () => {
+    const itens: ItemPlanejado[] = [
+      { id: "a", grupoId: null, mes: "2026-12-01", tipo: "entrada", descricao: "Bônus", valor: 1000, categoria: null, realizado: true },
+      { id: "b", grupoId: null, mes: "2026-10-01", tipo: "saida", descricao: "IPVA", valor: 900, categoria: null, realizado: false },
+    ];
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, itens });
+    expect(r.meses[0].entradas).toBe(0);
+    expect(r.meses[0].saidas).toBe(900);
+    expect(r.meses[0].linhas.find((l) => l.descricao === "IPVA")).toMatchObject({ atrasado: true });
+    expect(r.meses[0].linhas.find((l) => l.descricao === "Bônus")).toMatchObject({ realizado: true });
+  });
+});

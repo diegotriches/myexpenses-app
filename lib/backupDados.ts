@@ -26,6 +26,7 @@ import {
   notas,
   notificacoes,
   operacoesRv,
+  planejamentoItens,
   preferences,
   preferenciasNotificacao,
   proventosRv,
@@ -64,7 +65,11 @@ const CHAVES_LISTA = [
   "irConfigRv",
   "irDarfRv",
   "cotacoesManuaisRv",
+  "planejamentoItens",
 ] as const;
+
+// Seções que entraram depois da versão 3.0.0: arquivo sem elas é aceito, com a seção vazia
+const CHAVES_OPCIONAIS: readonly ChaveLista[] = ["planejamentoItens"];
 
 type ChaveLista = (typeof CHAVES_LISTA)[number];
 type Linha = Record<string, unknown>;
@@ -139,6 +144,7 @@ export async function gerarArquivoBackup(
     irConfigDados,
     irDarfDados,
     cotacoesManuaisDados,
+    planejamentoDados,
   ] = await Promise.all([
     db.select().from(categorias).where(eq(categorias.userId, userId)),
     db.select().from(contas).where(eq(contas.userId, userId)),
@@ -161,6 +167,7 @@ export async function gerarArquivoBackup(
     db.select().from(irConfigRv).where(eq(irConfigRv.userId, userId)),
     db.select().from(irDarfRv).where(eq(irDarfRv.userId, userId)),
     db.select().from(cotacoesManuaisRv).where(eq(cotacoesManuaisRv.userId, userId)),
+    db.select().from(planejamentoItens).where(eq(planejamentoItens.userId, userId)),
   ]);
 
   // Filhas de aplicações não têm userId: são buscadas pelas aplicações do usuário
@@ -197,6 +204,7 @@ export async function gerarArquivoBackup(
     irConfigRv: irConfigDados,
     irDarfRv: irDarfDados,
     cotacoesManuaisRv: cotacoesManuaisDados,
+    planejamentoItens: planejamentoDados,
     preferences: preferencesDados[0] ?? null,
   };
 
@@ -247,6 +255,9 @@ export function validarArquivoBackup(arquivo: unknown): ValidacaoArquivo {
   const data = arquivo.data;
   if (!ehObjeto(data)) return { ok: false, erro: "Arquivo inválido: estrutura 'data' não encontrada" };
 
+  for (const chave of CHAVES_OPCIONAIS) {
+    if (data[chave] === undefined) data[chave] = [];
+  }
   for (const chave of CHAVES_LISTA) {
     const linhas = data[chave];
     if (!Array.isArray(linhas) || !linhas.every(ehObjeto)) {
@@ -303,6 +314,7 @@ async function apagarDadosUsuario(tx: Transacao, userId: string) {
   await tx.delete(irConfigRv).where(eq(irConfigRv.userId, userId));
   await tx.delete(irDarfRv).where(eq(irDarfRv.userId, userId));
   await tx.delete(cotacoesManuaisRv).where(eq(cotacoesManuaisRv.userId, userId));
+  await tx.delete(planejamentoItens).where(eq(planejamentoItens.userId, userId));
   await tx.delete(faturas).where(eq(faturas.userId, userId));
   await tx.delete(transacoes).where(eq(transacoes.userId, userId));
   await tx.delete(recorrencias).where(eq(recorrencias.userId, userId));
@@ -489,6 +501,13 @@ export async function substituirDadosUsuario(userId: string, data: DadosBackup):
     await inserirSemUuid(irConfigRv, "ir_config_rv", data.irConfigRv);
     await inserirComUuid(irDarfRv, "ir_darf_rv", data.irDarfRv);
     await inserirSemUuid(cotacoesManuaisRv, "cotacoes_manuais_rv", data.cotacoesManuaisRv);
+    // grupo_id só junta itens criados juntos: ganha um uuid novo por grupo, mantendo o agrupamento
+    const gruposPlanejamento = new Map<string, string>();
+    await inserirComUuid(planejamentoItens, "planejamento_itens", data.planejamentoItens, (l) => {
+      const grupo = l.grupoId ? String(l.grupoId) : null;
+      if (grupo && !gruposPlanejamento.has(grupo)) gruposPlanejamento.set(grupo, crypto.randomUUID());
+      return { grupoId: grupo ? gruposPlanejamento.get(grupo) : null };
+    });
   });
 
   return resultados;
