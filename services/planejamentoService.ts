@@ -1,6 +1,15 @@
 import { comJson, requisicao } from "@/services/http";
 import type { ResultadoPlanejamento, Sentido, SimulacaoCompra } from "@/utils/planejamento";
 
+/** Meta de economia: prazo em AAAA-MM; contas e aplicações onde o dinheiro fica guardado */
+export interface DadosMeta {
+  nome: string;
+  valorAlvo: number;
+  prazo: string;
+  contaIds: string[];
+  aplicacaoIds: string[];
+}
+
 export interface DadosItemPlanejado {
   descricao: string;
   tipo: Sentido;
@@ -48,6 +57,18 @@ export const planejamentoService = {
 
   removerOrcamento(categoria: string) {
     return requisicao<{ ok: boolean }>(`/api/planejamento/orcamentos/${encodeURIComponent(categoria)}`, { method: "DELETE" }, "Erro ao remover o orçamento");
+  },
+
+  criarMeta(dados: DadosMeta) {
+    return requisicao<{ id: string }>("/api/planejamento/metas", comJson("POST", dados), "Erro ao criar a meta");
+  },
+
+  editarMeta(id: string, dados: DadosMeta) {
+    return requisicao<{ ok: boolean }>(`/api/planejamento/metas/${id}`, comJson("PUT", dados), "Erro ao salvar a meta");
+  },
+
+  excluirMeta(id: string) {
+    return requisicao<{ ok: boolean }>(`/api/planejamento/metas/${id}`, { method: "DELETE" }, "Erro ao excluir a meta");
   },
 
   /** proximos: também os meses seguintes do mesmo grupo ainda não lançados */

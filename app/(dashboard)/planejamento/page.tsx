@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BsCalendar3 } from "react-icons/bs";
-import { AlertTriangle, ArrowDownUp, CalendarRange, FlaskConical, History, Landmark, Loader2, Plus, Save, SlidersHorizontal, Target, TrendingDown, Wallet, X } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, CalendarRange, FlaskConical, History, Landmark, Loader2, PiggyBank, Plus, Save, SlidersHorizontal, Target, TrendingDown, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,26 +16,29 @@ import OrcamentoModal from "@/components/planejamento/OrcamentoModal";
 import SimulacaoModal from "@/components/planejamento/SimulacaoModal";
 import EstimativaModal from "@/components/planejamento/EstimativaModal";
 import RealizadoAba from "@/components/planejamento/RealizadoAba";
+import MetasAba from "@/components/planejamento/MetasAba";
+import MetaModal from "@/components/planejamento/MetaModal";
 import ItemPlanejadoModal from "@/components/planejamento/ItemPlanejadoModal";
 import DetalheMesPlanejamento, { nomeMesExtenso } from "@/components/planejamento/DetalheMesPlanejamento";
 import {
-  useExcluirItemPlanejado, useMarcarItemRealizado, usePlanejamento, useRemoverOrcamento, useSalvarSimulacao, useSimularCompra,
+  useExcluirItemPlanejado, useExcluirMeta, useMarcarItemRealizado, usePlanejamento, useRemoverOrcamento, useSalvarSimulacao, useSimularCompra,
 } from "@/hooks/usePlanejamento";
 import { useCategorias } from "@/hooks/useCategorias";
 import { useMoeda } from "@/hooks/useMoeda";
 import { useNovaMovimentacao } from "@/contexts/NovaMovimentacaoContext";
 import { mensagemDoErro } from "@/services/http";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
-import { rotuloMes, type AcompanhamentoOrcamento, type ItemPlanejado, type ResultadoPlanejamento, type SimulacaoCompra } from "@/utils/planejamento";
+import { rotuloMes, type AcompanhamentoOrcamento, type ItemPlanejado, type ResultadoPlanejamento, type SimulacaoCompra, type SituacaoMeta } from "@/utils/planejamento";
 import { cn } from "@/lib/utils";
 
-type Aba = "projecao" | "orcamento" | "realizado";
+type Aba = "projecao" | "orcamento" | "realizado" | "metas";
 const ABAS = [
   { id: "projecao", rotulo: "Projeção", icone: CalendarRange },
   { id: "orcamento", rotulo: "Orçamento", icone: Target },
   { id: "realizado", rotulo: "Realizado", icone: History },
+  { id: "metas", rotulo: "Metas", icone: PiggyBank },
 ] as const;
-const abaDoParametro = (p: string | null): Aba => (p === "orcamento" || p === "realizado" ? p : "projecao");
+const abaDoParametro = (p: string | null): Aba => (p === "orcamento" || p === "realizado" || p === "metas" ? p : "projecao");
 
 /**
  * Planejamento dos próximos 12 meses: entradas, saídas e saldo projetado, a partir do
@@ -83,6 +86,9 @@ function PlanejamentoConteudo() {
   const [simulacao, setSimulacao] = useState<{ dados: SimulacaoCompra; resultado: ResultadoPlanejamento } | null>(null);
   const [modalSimulacao, setModalSimulacao] = useState(false);
   const [modalEstimativa, setModalEstimativa] = useState(false);
+  const [modalMeta, setModalMeta] = useState<{ aberto: boolean; meta: SituacaoMeta | null }>({ aberto: false, meta: null });
+  const [metaAExcluir, setMetaAExcluir] = useState<SituacaoMeta | null>(null);
+  const excluirMeta = useExcluirMeta();
 
   const [mesSelecionado, setMesSelecionado] = useState<string | null>(null);
   const [modal, setModal] = useState<{ aberto: boolean; item: ItemPlanejado | null; mes?: string }>({ aberto: false, item: null });
@@ -189,6 +195,16 @@ function PlanejamentoConteudo() {
     );
   }
 
+  async function confirmarExclusaoMeta() {
+    if (!metaAExcluir) return;
+    try {
+      await excluirMeta.mutateAsync(metaAExcluir.id);
+      setMetaAExcluir(null);
+    } catch {
+      // O aviso de erro já aparece pelo hook
+    }
+  }
+
   async function confirmarExclusao() {
     if (!aExcluir) return;
     try {
@@ -214,12 +230,16 @@ function PlanejamentoConteudo() {
             <Button className="bg-blue-700 text-white hover:bg-blue-800" onClick={() => setModalOrcamento({ aberto: true, inicial: null })}>
               <Plus className="h-4 w-4" />Novo orçamento
             </Button>
+          ) : aba === "metas" ? (
+            <Button className="bg-blue-700 text-white hover:bg-blue-800" onClick={() => setModalMeta({ aberto: true, meta: null })}>
+              <Plus className="h-4 w-4" />Nova meta
+            </Button>
           ) : undefined
         }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard titulo="Saldo hoje" valor={fmt(data.saldoAtual)} icone={Wallet} tom="azul" detalhe="Contas ativas" />
+        <KpiCard titulo="Saldo hoje" valor={fmt(data.saldoAtual)} icone={Wallet} tom="azul" detalhe={data.reservadoMetas > 0 ? `Sem ${fmt(data.reservadoMetas)} das metas` : "Contas ativas"} />
         <KpiCard
           titulo={`Saldo em ${rotuloMes(ultimo.mes)}`}
           valor={fmt(ultimo.saldoFinal)}
@@ -248,7 +268,17 @@ function PlanejamentoConteudo() {
 
       <AbasSecao abas={ABAS} ativa={aba} onChange={trocarAba} ariaLabel="Seções do planejamento" />
 
-      {aba === "realizado" ? (
+      {aba === "metas" ? (
+        <div key="metas" className="animate-conteudo-in">
+          <MetasAba
+            metas={data.metas}
+            reservado={data.reservadoMetas}
+            onNova={() => setModalMeta({ aberto: true, meta: null })}
+            onEditar={(m) => setModalMeta({ aberto: true, meta: m })}
+            onExcluir={setMetaAExcluir}
+          />
+        </div>
+      ) : aba === "realizado" ? (
         <div key="realizado" className="animate-conteudo-in">
           <RealizadoAba historico={data.historico} />
         </div>
@@ -324,6 +354,9 @@ function PlanejamentoConteudo() {
               </div>
               <p className="mt-2 text-xs tabular-nums text-emerald-600 dark:text-emerald-400">+{fmt(m.entradas)}</p>
               <p className="text-xs tabular-nums text-red-600 dark:text-red-400">−{fmt(m.saidas)}</p>
+              {data.metas.filter((meta) => meta.prazo === m.mes).map((meta) => (
+                <p key={meta.id} className="truncate text-[11px] text-emerald-700 dark:text-emerald-400">Prazo: {meta.nome}</p>
+              ))}
               {simulacao && doMesSimulado(m) > 0 && (
                 <p className="text-[11px] tabular-nums text-violet-700 dark:text-violet-300">inclui {fmt(doMesSimulado(m))} da compra</p>
               )}
@@ -352,6 +385,7 @@ function PlanejamentoConteudo() {
           ? `Receitas e gastos sem recorrência estimados pela média de ${data.mesesConsiderados} ${data.mesesConsiderados === 1 ? "mês" : "meses"} por categoria (no mês atual, só o que falta). Parcelas, recorrências e faturas entram pelo valor exato; o cartão de crédito conta no mês do vencimento da fatura. Um item planejado na mesma categoria desconta da estimativa.`
           : "Ainda não há meses completos para estimar receitas e gastos pela média. Parcelas, recorrências e faturas entram pelo valor exato; o cartão de crédito conta no mês do vencimento da fatura."}
         {data.orcamentos.length > 0 && " Categorias com orçamento usam o orçamento no lugar da média."}
+        {data.metas.some((m) => m.aporteMensal > 0) && " O que falta para cada meta sai todo mês como reserva, até o prazo."}
         {data.medias.some((m) => m.fora) && ` ${data.medias.filter((m) => m.fora).length === 1 ? "Uma categoria está fora" : `${data.medias.filter((m) => m.fora).length} categorias estão fora`} da estimativa (Ajustar estimativa).`}
       </p>
       </div>
@@ -380,6 +414,29 @@ function PlanejamentoConteudo() {
         comOrcamento={comOrcamento}
         mesesConsiderados={data.mesesConsiderados}
       />
+
+      <MetaModal
+        aberto={modalMeta.aberto}
+        onFechar={() => setModalMeta((m) => ({ ...m, aberto: false }))}
+        inicial={modalMeta.meta}
+        metas={data.metas}
+        mesAtual={mesAtual}
+      />
+
+      <ConfirmDialog
+        aberto={metaAExcluir !== null}
+        onFechar={() => setMetaAExcluir(null)}
+        titulo="Excluir meta"
+        onConfirmar={confirmarExclusaoMeta}
+        textoConfirmar="Excluir"
+        carregando={excluirMeta.isPending}
+      >
+        {metaAExcluir && (
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            Excluir a meta <strong>{metaAExcluir.nome}</strong>? As contas e aplicações não mudam: só deixam de ser da meta e voltam ao saldo da projeção.
+          </p>
+        )}
+      </ConfirmDialog>
 
       <OrcamentoModal
         aberto={modalOrcamento.aberto}

@@ -31,6 +31,11 @@
 //    esporádicas (receita de Investimentos, compra pontual de Utensílios). Elas deixam de
 //    ter linha de estimativa; o que já se sabe delas (recorrências, parcelas, itens
 //    planejados) continua contando. Categoria com orçamento segue pelo orçamento.
+//  - Metas de economia (05/12/2026): cada meta aponta para contas e aplicações onde o
+//    dinheiro fica guardado; o progresso é o saldo real delas. As contas ativas das metas
+//    saem do saldo da projeção (dinheiro separado, não disponível), e o que falta é
+//    dividido pelos meses até o prazo (mês atual incluído) e entra como saída mensal
+//    ("reserva"). O plano não cabe se o saldo disponível fica negativo até o prazo.
 //  - Planejado x realizado (etapa 3): últimos meses completos, sem foto da projeção:
 //    entradas e gastos reais pela data da compra, orçado x gasto nas categorias com
 //    orçamento (o orçamento não tem histórico: vale o valor atual) e os itens planejados
@@ -45,7 +50,7 @@ export const HORIZONTE_MESES = 12;
 export const MESES_MEDIA = 6;
 
 export type Sentido = "entrada" | "saida";
-export type OrigemPrevisao = "fatura" | "recorrencia" | "estimativa" | "planejado" | "simulacao";
+export type OrigemPrevisao = "fatura" | "recorrencia" | "estimativa" | "planejado" | "simulacao" | "meta";
 
 export interface FaturaPlanejamento {
   cartaoId: number;
@@ -197,9 +202,43 @@ export interface MesRealizado {
   itens: ItemPlanejado[];
 }
 
+/** Meta de economia com o que já está guardado nas contas e aplicações dela */
+export interface MetaEconomia {
+  id: string;
+  nome: string;
+  valorAlvo: number;
+  prazo: string; // AAAA-MM
+  /** Saldo das contas ativas da meta: já está no saldo das contas e sai do disponível */
+  guardadoEmContas: number;
+  /** Aplicações não resgatadas e contas inativas da meta: fora do saldo das contas */
+  guardadoFora: number;
+  contaIds: string[];
+  aplicacaoIds: string[];
+}
+
+export type StatusMeta = "atingida" | "no_caminho" | "apertado" | "vencida";
+
+export interface SituacaoMeta extends MetaEconomia {
+  guardado: number;
+  falta: number;
+  /** guardado ÷ alvo × 100, até 100 */
+  percentual: number;
+  /** Meses do atual até o prazo, os dois incluídos (0 se o prazo já passou) */
+  mesesRestantes: number;
+  /** Quanto guardar por mês até o prazo (o maior valor, se a divisão não for exata) */
+  aporteMensal: number;
+  status: StatusMeta;
+  /** Primeiro mês, até o prazo, em que o saldo disponível fica negativo */
+  mesNegativo: string | null;
+}
+
 export interface ResultadoPlanejamento {
   hoje: string;
+  /** Saldo das contas ativas, sem as contas das metas */
   saldoAtual: number;
+  /** Saldo das contas ativas das metas, tirado do saldo da projeção */
+  reservadoMetas: number;
+  metas: SituacaoMeta[];
   meses: MesPlanejamento[];
   medias: MediaCategoria[];
   mesesConsiderados: number;
@@ -215,6 +254,13 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const pad = (n: number) => String(n).padStart(2, "0");
 const ultimoDia = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
 const iso = (ano: number, mes: number, dia: number) => `${ano}-${pad(mes)}-${pad(dia)}`;
+
+/** Quantos meses de `de` até `ate` ("AAAA-MM"; negativo se `ate` vem antes) */
+export function mesesEntre(de: string, ate: string): number {
+  const [a1, m1] = de.split("-").map(Number);
+  const [a2, m2] = ate.split("-").map(Number);
+  return (a2 - a1) * 12 + (m2 - m1);
+}
 
 /** "AAAA-MM" somado de n meses (n pode ser negativo) */
 export function somarMeses(mes: string, n: number): string {
@@ -319,6 +365,7 @@ export function projetarPlanejamento(p: {
   orcamentos?: Orcamento[];
   foraDaEstimativa?: ForaDaEstimativa[];
   simulacao?: SimulacaoCompra | null;
+  metas?: MetaEconomia[];
   horizonte?: number;
 }): ResultadoPlanejamento {
   const meses = mesesDoHorizonte(p.hoje, p.horizonte);
@@ -486,11 +533,35 @@ export function projetarPlanejamento(p: {
     }
   }
 
-  // Saldos mês a mês
-  let saldo = r2(p.saldoAtual);
+  // Metas: o que falta, dividido pelos meses até o prazo (mês atual incluído), sai como reserva
+  const metasCalculadas = (p.metas ?? []).map((m) => {
+    const guardado = r2(m.guardadoEmContas + m.guardadoFora);
+    const falta = r2(Math.max(0, m.valorAlvo - guardado));
+    const mesesRestantes = m.prazo >= mesAtual ? mesesEntre(mesAtual, m.prazo) + 1 : 0;
+    const aportes = falta > 0 && mesesRestantes > 0 ? distribuirValor(Math.round(falta * 100), mesesRestantes).map(Number) : [];
+    aportes.forEach((valor, i) => {
+      const mes = somarMeses(mesAtual, i);
+      if (!linhasPorMes.has(mes) || valor <= 0) return;
+      adicionar(mes, {
+        id: `meta-${m.id}-${i}`,
+        origem: "meta",
+        descricao: m.nome,
+        detalhe: aportes.length > 1 ? `${i + 1}/${aportes.length}` : null,
+        categoria: null,
+        data: null,
+        valor,
+        sentido: "saida",
+      });
+    });
+    return { m, guardado, falta, mesesRestantes, aporteMensal: aportes[0] ?? 0 };
+  });
+  const reservadoMetas = r2((p.metas ?? []).reduce((s, m) => s + m.guardadoEmContas, 0));
+
+  // Saldos mês a mês (as contas das metas ficam de fora: é dinheiro separado)
+  let saldo = r2(p.saldoAtual - reservadoMetas);
   const resultado: MesPlanejamento[] = meses.map((mes) => {
     const linhas = (linhasPorMes.get(mes) ?? []).sort((a, b) => {
-      const ordem: Record<OrigemPrevisao, number> = { simulacao: -1, planejado: 0, recorrencia: 1, fatura: 2, estimativa: 3 };
+      const ordem: Record<OrigemPrevisao, number> = { simulacao: -1, planejado: 0, meta: 1, recorrencia: 2, fatura: 3, estimativa: 4 };
       return ordem[a.origem] - ordem[b.origem] || (a.data ?? "9").localeCompare(b.data ?? "9") || b.valor - a.valor;
     });
     const contam = linhas.filter((l) => !l.realizado);
@@ -523,7 +594,27 @@ export function projetarPlanejamento(p: {
 
   const historico = realizadoPorMes(p.gastosVariaveis, p.orcamentos ?? [], p.itens, p.hoje);
 
-  return { hoje: p.hoje, saldoAtual: r2(p.saldoAtual), meses: resultado, medias, mesesConsiderados, orcamentos, mediasTotais, historico };
+  const metas: SituacaoMeta[] = metasCalculadas.map(({ m, guardado, falta, mesesRestantes, aporteMensal }) => {
+    const mesNegativo = falta > 0 && mesesRestantes > 0
+      ? resultado.find((r) => r.mes <= m.prazo && r.saldoFinal < 0)?.mes ?? null
+      : null;
+    const status: StatusMeta = falta <= 0 ? "atingida" : mesesRestantes === 0 ? "vencida" : mesNegativo ? "apertado" : "no_caminho";
+    return {
+      ...m,
+      guardado,
+      falta,
+      percentual: m.valorAlvo > 0 ? Math.min(100, Math.floor((guardado / m.valorAlvo) * 100)) : 0,
+      mesesRestantes,
+      aporteMensal,
+      status,
+      mesNegativo,
+    };
+  }).sort((a, b) => a.prazo.localeCompare(b.prazo) || a.nome.localeCompare(b.nome));
+
+  return {
+    hoje: p.hoje, saldoAtual: r2(p.saldoAtual - reservadoMetas), reservadoMetas, metas,
+    meses: resultado, medias, mesesConsiderados, orcamentos, mediasTotais, historico,
+  };
 }
 
 /**

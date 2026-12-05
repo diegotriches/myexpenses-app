@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import {
-  CalendarClock, ChevronDown, CreditCard, Edit, FlaskConical, MoreVertical, PenLine, Plus, Repeat, Send, Trash2, TrendingDown, TrendingUp, Undo2,
+  CalendarClock, ChevronDown, CreditCard, Edit, FlaskConical, MoreVertical, PenLine, PiggyBank, Plus, Repeat, Send, Trash2, TrendingDown, TrendingUp, Undo2,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ const ICONE: Record<OrigemPrevisao, typeof Repeat> = {
   fatura: CreditCard,
   estimativa: TrendingDown,
   simulacao: FlaskConical,
+  meta: PiggyBank,
 };
 
 const ROTULO_ORIGEM: Record<OrigemPrevisao, string> = {
@@ -38,6 +39,7 @@ const ROTULO_ORIGEM: Record<OrigemPrevisao, string> = {
   fatura: "Fatura",
   estimativa: "Estimativa",
   simulacao: "Simulação",
+  meta: "Reserva para meta",
 };
 
 export function nomeMesExtenso(mes: string): string {

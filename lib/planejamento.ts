@@ -5,13 +5,15 @@
 
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { cartoes, contas, estimativaExclusoes, faturas, orcamentos, planejamentoItens, recorrencias, transacoes } from "@/db/schema";
+import {
+  aplicacoes, cartoes, contas, estimativaExclusoes, faturas, metasEconomia, metasEconomiaVinculos, orcamentos, planejamentoItens, recorrencias, transacoes,
+} from "@/db/schema";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { intervaloMesUtc } from "@/utils/dateUtils";
 import {
   HORIZONTE_MESES, MESES_MEDIA, projetarPlanejamento,
   type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento, type ResultadoPlanejamento,
-  type SimulacaoCompra,
+  type MetaEconomia, type SimulacaoCompra,
 } from "@/utils/planejamento";
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
@@ -25,8 +27,8 @@ export async function calcularPlanejamento(userId: string, simulacao?: Simulacao
   const { inicio } = intervaloMesUtc(ano, mes, MESES_MEDIA);
   const { fimExclusivo } = intervaloMesUtc(ano, mes + HORIZONTE_MESES - 1);
 
-  const [contasAtivas, cartoesUsuario, faturasAbertas, recorrenciasAtivas, gastos, itens, tetos, exclusoes] = await Promise.all([
-    db.select({ saldo: contas.saldoAtual }).from(contas).where(and(eq(contas.userId, userId), eq(contas.ativo, true))),
+  const [contasUsuario, cartoesUsuario, faturasAbertas, recorrenciasAtivas, gastos, itens, tetos, exclusoes, metas, vinculos, aplicacoesAtivas] = await Promise.all([
+    db.select({ id: contas.id, saldo: contas.saldoAtual, ativo: contas.ativo }).from(contas).where(eq(contas.userId, userId)),
     db.select().from(cartoes).where(eq(cartoes.userId, userId)),
     db.select().from(faturas).where(and(eq(faturas.userId, userId), eq(faturas.paga, false))),
     db.select().from(recorrencias).where(and(eq(recorrencias.userId, userId), eq(recorrencias.ativa, true))),
@@ -47,7 +49,33 @@ export async function calcularPlanejamento(userId: string, simulacao?: Simulacao
     db.select().from(planejamentoItens).where(eq(planejamentoItens.userId, userId)).orderBy(asc(planejamentoItens.mes)),
     db.select({ categoria: orcamentos.categoria, valor: orcamentos.valor }).from(orcamentos).where(eq(orcamentos.userId, userId)),
     db.select({ categoria: estimativaExclusoes.categoria, sentido: estimativaExclusoes.sentido }).from(estimativaExclusoes).where(eq(estimativaExclusoes.userId, userId)),
+    db.select().from(metasEconomia).where(eq(metasEconomia.userId, userId)),
+    db.select().from(metasEconomiaVinculos).where(eq(metasEconomiaVinculos.userId, userId)),
+    db.select({ id: aplicacoes.id, valorAtual: aplicacoes.valorAtual }).from(aplicacoes)
+      .where(and(eq(aplicacoes.userId, userId), eq(aplicacoes.resgatada, false))),
   ]);
+
+  // Metas: contas ativas vinculadas saem do disponível; aplicações e contas inativas já estão fora
+  const contaPorId = new Map(contasUsuario.map((c) => [c.id, c]));
+  const aplicacaoPorId = new Map(aplicacoesAtivas.map((a) => [a.id, Number(a.valorAtual)]));
+  const listaMetas: MetaEconomia[] = metas.map((m) => {
+    const daMeta = vinculos.filter((v) => v.metaId === m.id);
+    const contaIds = daMeta.flatMap((v) => (v.contaId ? [v.contaId] : []));
+    const aplicacaoIds = daMeta.flatMap((v) => (v.aplicacaoId ? [v.aplicacaoId] : []));
+    let guardadoEmContas = 0;
+    let guardadoFora = 0;
+    for (const id of contaIds) {
+      const c = contaPorId.get(id);
+      if (!c) continue;
+      if (c.ativo) guardadoEmContas += Number(c.saldo); else guardadoFora += Number(c.saldo);
+    }
+    // Aplicação resgatada não conta: o dinheiro voltou para a conta
+    for (const id of aplicacaoIds) guardadoFora += aplicacaoPorId.get(id) ?? 0;
+    return {
+      id: m.id, nome: m.nome, valorAlvo: Number(m.valorAlvo), prazo: m.prazo.slice(0, 7),
+      guardadoEmContas, guardadoFora, contaIds, aplicacaoIds,
+    };
+  });
 
   const cartaoPorId = new Map(cartoesUsuario.map((c) => [c.id, c]));
   const listaCartoes: CartaoPlanejamento[] = cartoesUsuario.map((c) => ({
@@ -96,7 +124,7 @@ export async function calcularPlanejamento(userId: string, simulacao?: Simulacao
 
   return projetarPlanejamento({
     hoje,
-    saldoAtual: contasAtivas.reduce((s, c) => s + Number(c.saldo), 0),
+    saldoAtual: contasUsuario.filter((c) => c.ativo).reduce((s, c) => s + Number(c.saldo), 0),
     faturas: faturasAbertas.map((f) => {
       const cartao = cartaoPorId.get(f.cartaoId);
       return {
@@ -115,5 +143,6 @@ export async function calcularPlanejamento(userId: string, simulacao?: Simulacao
     orcamentos: tetos.map((t) => ({ categoria: t.categoria, valor: Number(t.valor) })),
     foraDaEstimativa: exclusoes,
     simulacao: simulacao ?? null,
+    metas: listaMetas,
   });
 }

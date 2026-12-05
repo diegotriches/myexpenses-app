@@ -26,6 +26,8 @@ import {
   notas,
   notificacoes,
   estimativaExclusoes,
+  metasEconomia,
+  metasEconomiaVinculos,
   operacoesRv,
   orcamentos,
   planejamentoItens,
@@ -70,10 +72,12 @@ const CHAVES_LISTA = [
   "planejamentoItens",
   "orcamentos",
   "estimativaExclusoes",
+  "metasEconomia",
+  "metasEconomiaVinculos",
 ] as const;
 
 // Seções que entraram depois da versão 3.0.0: arquivo sem elas é aceito, com a seção vazia
-const CHAVES_OPCIONAIS: readonly ChaveLista[] = ["planejamentoItens", "orcamentos", "estimativaExclusoes"];
+const CHAVES_OPCIONAIS: readonly ChaveLista[] = ["planejamentoItens", "orcamentos", "estimativaExclusoes", "metasEconomia", "metasEconomiaVinculos"];
 
 type ChaveLista = (typeof CHAVES_LISTA)[number];
 type Linha = Record<string, unknown>;
@@ -151,6 +155,8 @@ export async function gerarArquivoBackup(
     planejamentoDados,
     orcamentosDados,
     exclusoesDados,
+    metasDados,
+    vinculosMetasDados,
   ] = await Promise.all([
     db.select().from(categorias).where(eq(categorias.userId, userId)),
     db.select().from(contas).where(eq(contas.userId, userId)),
@@ -176,6 +182,8 @@ export async function gerarArquivoBackup(
     db.select().from(planejamentoItens).where(eq(planejamentoItens.userId, userId)),
     db.select().from(orcamentos).where(eq(orcamentos.userId, userId)),
     db.select().from(estimativaExclusoes).where(eq(estimativaExclusoes.userId, userId)),
+    db.select().from(metasEconomia).where(eq(metasEconomia.userId, userId)),
+    db.select().from(metasEconomiaVinculos).where(eq(metasEconomiaVinculos.userId, userId)),
   ]);
 
   // Filhas de aplicações não têm userId: são buscadas pelas aplicações do usuário
@@ -215,6 +223,8 @@ export async function gerarArquivoBackup(
     planejamentoItens: planejamentoDados,
     orcamentos: orcamentosDados,
     estimativaExclusoes: exclusoesDados,
+    metasEconomia: metasDados,
+    metasEconomiaVinculos: vinculosMetasDados,
     preferences: preferencesDados[0] ?? null,
   };
 
@@ -314,6 +324,8 @@ async function inserirEmLotes<T extends PgTable>(tx: Transacao, tabela: T, regis
 
 async function apagarDadosUsuario(tx: Transacao, userId: string) {
   // Filhas antes das pais. Excluir aplicações leva rendimentos, aportes e resgates.
+  await tx.delete(metasEconomiaVinculos).where(eq(metasEconomiaVinculos.userId, userId));
+  await tx.delete(metasEconomia).where(eq(metasEconomia.userId, userId));
   await tx.delete(antecipacoesParcela).where(eq(antecipacoesParcela.userId, userId));
   await tx.delete(adiantamentosFatura).where(eq(adiantamentosFatura.userId, userId));
   await tx.delete(extratoConta).where(eq(extratoConta.userId, userId));
@@ -522,6 +534,13 @@ export async function substituirDadosUsuario(userId: string, data: DadosBackup):
     });
     await inserirComUuid(orcamentos, "orcamentos", data.orcamentos);
     await inserirComUuid(estimativaExclusoes, "estimativa_exclusoes", data.estimativaExclusoes);
+    // Metas depois de contas e aplicações: o vínculo aponta para elas (e para a meta)
+    await inserirComUuid(metasEconomia, "metas_economia", data.metasEconomia);
+    await inserirComUuid(metasEconomiaVinculos, "metas_economia_vinculos", data.metasEconomiaVinculos, (l) => ({
+      metaId: obrigatorio(uuidOuNulo(l.metaId), "metasEconomiaVinculos.metaId"),
+      contaId: uuidOuNulo(l.contaId),
+      aplicacaoId: uuidOuNulo(l.aplicacaoId),
+    }));
   });
 
   return resultados;

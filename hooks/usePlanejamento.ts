@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { planejamentoService, type DadosItemPlanejado } from "@/services/planejamentoService";
+import { planejamentoService, type DadosItemPlanejado, type DadosMeta } from "@/services/planejamentoService";
 import { useToast } from "@/hooks/use-toast";
 import { mensagemDoErro } from "@/services/http";
 import type { Sentido, SimulacaoCompra } from "@/utils/planejamento";
@@ -107,4 +107,17 @@ export function useAjustarEstimativa() {
     "",
     "Erro ao ajustar a estimativa",
   );
+}
+
+/** Cria (sem id) ou edita (com id) uma meta de economia */
+export function useSalvarMeta() {
+  return useMutacaoItem(
+    ({ id, dados }: { id?: string; dados: DadosMeta }) => (id ? planejamentoService.editarMeta(id, dados) : planejamentoService.criarMeta(dados)),
+    "Meta salva",
+    "Erro ao salvar a meta",
+  );
+}
+
+export function useExcluirMeta() {
+  return useMutacaoItem((id: string) => planejamentoService.excluirMeta(id), "Meta excluída", "Erro ao excluir a meta");
 }

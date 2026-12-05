@@ -56,3 +56,16 @@ export const esquemaEstimativa = z.object({
   sentido: z.enum(["entrada", "saida"], { message: "Sentido inválido" }),
   incluir: z.boolean({ message: "Informe se a categoria entra na estimativa" }),
 });
+
+/** Meta de economia: valor, prazo (AAAA-MM) e onde o dinheiro fica guardado */
+export const esquemaMeta = z.object({
+  nome: z.string({ message: "Informe o nome da meta" }).trim().min(1, "Informe o nome da meta").max(100, "Nome com até 100 caracteres"),
+  valorAlvo: z.number({ message: "Informe o valor da meta" }).positive("O valor deve ser maior que zero").max(999_999_999, "Valor alto demais"),
+  prazo: z.string({ message: "Informe o prazo" }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Prazo inválido"),
+  contaIds: z.array(z.string().uuid("Conta inválida")).max(50).default([]),
+  aplicacaoIds: z.array(z.string().uuid("Aplicação inválida")).max(200).default([]),
+}).refine((m) => m.contaIds.length + m.aplicacaoIds.length > 0, {
+  message: "Escolha ao menos uma conta ou aplicação onde o dinheiro fica guardado",
+  path: ["contaIds"],
+});
+export type DadosMeta = z.infer<typeof esquemaMeta>;

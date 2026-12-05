@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, parcelasSimuladas, projetarPlanejamento, realizadoPorMes, rotuloMes, situacaoOrcamento, somarMeses,
-  type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento,
+  type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type MetaEconomia, type RecorrenciaPlanejamento,
 } from "@/utils/planejamento";
 
 const HOJE = "2026-12-04";
@@ -287,5 +287,55 @@ describe("categorias fora da estimativa", () => {
       foraDaEstimativa: [{ categoria: "Utensílios", sentido: "saida" }],
     });
     expect(r.meses[1].linhas.find((l) => l.categoria === "Utensílios")).toMatchObject({ porOrcamento: true, valor: 300 });
+  });
+});
+
+describe("metas de economia", () => {
+  const meta = (extra: Partial<MetaEconomia>): MetaEconomia => ({
+    id: "m1", nome: "Viagem", valorAlvo: 6000, prazo: "2027-05",
+    guardadoEmContas: 0, guardadoFora: 0, contaIds: [], aplicacaoIds: [], ...extra,
+  });
+
+  it("divide o que falta pelos meses até o prazo, mês atual incluído, e tira as contas da meta do saldo", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE, saldoAtual: 10000,
+      metas: [meta({ guardadoEmContas: 1000, guardadoFora: 2000 })],
+    });
+    expect(r.saldoAtual).toBe(9000);
+    expect(r.reservadoMetas).toBe(1000);
+    // falta 3000 em 6 meses (dez/2026 a mai/2027)
+    expect(r.metas[0]).toMatchObject({ guardado: 3000, falta: 3000, mesesRestantes: 6, aporteMensal: 500, percentual: 50, status: "no_caminho", mesNegativo: null });
+    expect(r.meses[0].linhas.find((l) => l.origem === "meta")).toMatchObject({ valor: 500, sentido: "saida", detalhe: "1/6" });
+    expect(r.meses[5].saidas).toBe(500);
+    expect(r.meses[6].saidas).toBe(0);
+    expect(r.meses[5].saldoFinal).toBe(6000);
+  });
+
+  it("divisão não exata: os centavos que sobram vão nos primeiros meses", () => {
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, saldoAtual: 5000, metas: [meta({ valorAlvo: 1000, prazo: "2027-02" })] });
+    const valores = r.meses.slice(0, 3).map((m) => m.saidas);
+    expect(valores).toEqual([333.34, 333.33, 333.33]);
+    expect(r.metas[0].aporteMensal).toBe(333.34);
+  });
+
+  it("apertado quando o saldo disponível fica negativo até o prazo", () => {
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, saldoAtual: 1200, metas: [meta({})] });
+    expect(r.metas[0]).toMatchObject({ status: "apertado", mesNegativo: "2027-01" });
+  });
+
+  it("atingida não reserva nada; prazo passado fica vencida", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE, saldoAtual: 100,
+      metas: [meta({ id: "a", guardadoFora: 7000 }), meta({ id: "b", nome: "Carro", prazo: "2026-10", guardadoFora: 500 })],
+    });
+    expect(r.meses.every((m) => m.saidas === 0)).toBe(true);
+    expect(r.metas.find((m) => m.id === "a")).toMatchObject({ status: "atingida", aporteMensal: 0, percentual: 100 });
+    expect(r.metas.find((m) => m.id === "b")).toMatchObject({ status: "vencida", mesesRestantes: 0, falta: 5500 });
+  });
+
+  it("prazo além do horizonte: só os meses do horizonte entram na projeção", () => {
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, saldoAtual: 50000, metas: [meta({ valorAlvo: 24000, prazo: "2028-11" })] });
+    expect(r.metas[0]).toMatchObject({ mesesRestantes: 24, aporteMensal: 1000 });
+    expect(r.meses.reduce((s, m) => s + m.saidas, 0)).toBe(12000);
   });
 });

@@ -517,6 +517,7 @@ function resumirMes(m: MesPlanejamento) {
       planejadas: soma((l) => l.sentido === "saida" && l.origem === "planejado"),
       estimadasPelaMediaOuOrcamento: soma((l) => l.sentido === "saida" && l.origem === "estimativa"),
       compraSimulada: soma((l) => l.origem === "simulacao"),
+      reservaParaMetas: soma((l) => l.origem === "meta"),
     },
   };
 }
@@ -528,11 +529,18 @@ const menorSaldo = (r: ResultadoPlanejamento) => {
 
 function resumirProjecao(r: ResultadoPlanejamento) {
   return {
-    observacao: "Projeção a partir do saldo das contas ativas. Cartão de crédito conta no mês do vencimento da fatura; receitas e gastos sem recorrência entram pela média dos últimos meses (ou pelo orçamento da categoria, quando há). É estimativa, não garantia.",
+    observacao: "Projeção a partir do saldo das contas ativas, sem as contas das metas de economia (dinheiro separado); o que falta para cada meta sai todo mês como reserva até o prazo. Cartão de crédito conta no mês do vencimento da fatura; receitas e gastos sem recorrência entram pela média dos últimos meses (ou pelo orçamento da categoria, quando há). É estimativa, não garantia.",
     hoje: r.hoje,
     saldoAtual: r.saldoAtual,
     menorSaldoProjetado: menorSaldo(r),
     meses: r.meses.map(resumirMes),
+    reservadoNasContasDasMetas: r.reservadoMetas,
+    metasDeEconomia: r.metas.map((m) => ({
+      nome: m.nome, valorAlvo: m.valorAlvo, prazo: rotuloMes(m.prazo), guardado: m.guardado, falta: m.falta,
+      guardarPorMes: m.aporteMensal, mesesRestantes: m.mesesRestantes,
+      situacao: { atingida: "atingida", no_caminho: "no caminho (a projeção comporta)", apertado: "não cabe: o saldo disponível fica negativo", vencida: "prazo passou sem atingir" }[m.status],
+      mesEmQueOSaldoFicaNegativo: m.mesNegativo ? rotuloMes(m.mesNegativo) : null,
+    })),
     orcamentosDoMesAtual: r.orcamentos.map((o) => ({ categoria: o.categoria, orcamento: o.orcamento, gasto: o.gasto, percentual: o.percentual, previstoAteOFimDoMes: o.previsto })),
   };
 }

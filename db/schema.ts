@@ -995,3 +995,46 @@ export const estimativaExclusoes = pgTable(
     userCategoriaSentidoUq: uniqueIndex("estimativa_exclusoes_user_categoria_sentido_uq").on(table.userId, table.categoria, table.sentido),
   }),
 );
+
+// METAS DE ECONOMIA (planejamento, 05/12/2026): guardar `valor_alvo` até o mês do prazo.
+// O progresso é o saldo das contas e aplicações vinculadas (metas_economia_vinculos).
+// Regras em utils/planejamento.ts.
+export const metasEconomia = pgTable(
+  "metas_economia",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    nome: varchar("nome", { length: 100 }).notNull(),
+    valorAlvo: numeric("valor_alvo", { precision: 14, scale: 2 }).notNull(),
+    prazo: date("prazo").notNull(), // primeiro dia do mês, AAAA-MM-01
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    userIdIdx: index("metas_economia_user_id_idx").on(table.userId),
+  }),
+);
+
+// Onde o dinheiro da meta fica guardado: uma conta OU uma aplicação por linha. Cada conta e
+// cada aplicação pertence a no máximo uma meta (para não contar o mesmo dinheiro duas vezes).
+export const metasEconomiaVinculos = pgTable(
+  "metas_economia_vinculos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    metaId: uuid("meta_id")
+      .notNull()
+      .references(() => metasEconomia.id, { onDelete: "cascade" }),
+    contaId: uuid("conta_id").references(() => contas.id, { onDelete: "cascade" }),
+    aplicacaoId: uuid("aplicacao_id").references(() => aplicacoes.id, { onDelete: "cascade" }),
+  },
+  (table) => ({
+    metaIdx: index("metas_economia_vinculos_meta_idx").on(table.metaId),
+    userContaUq: uniqueIndex("metas_economia_vinculos_user_conta_uq").on(table.userId, table.contaId),
+    userAplicacaoUq: uniqueIndex("metas_economia_vinculos_user_aplicacao_uq").on(table.userId, table.aplicacaoId),
+  }),
+);
