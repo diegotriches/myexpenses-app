@@ -24,6 +24,8 @@ import { formatarMoeda } from "@/utils/formatadores";
 import { lerDescricao, MAX_DESCRICAO } from "@/lib/validators/financeiro";
 import { buscarPorNome, type PropostaMovimentacao } from "@/utils/propostaMovimentacao";
 import type { EventoAssistente } from "@/utils/assistenteIa";
+import { calcularPlanejamento } from "@/lib/planejamento";
+import { rotuloMes, type MesPlanejamento, type ResultadoPlanejamento } from "@/utils/planejamento";
 
 export interface DefinicaoFerramenta {
   name: string;
@@ -117,6 +119,29 @@ export const FERRAMENTAS: DefinicaoFerramenta[] = [
       required: ["tipo", "descricao", "valor", "categoria", "formaPagamento"],
     },
   },
+  {
+    name: "projecao_planejamento",
+    rotulo: "Consultando o planejamento",
+    description: "Projeção dos próximos 12 meses (a mesma da página Planejamento): para cada mês, entradas, saídas e saldo projetado no fim do mês, separados por origem (faturas do cartão no mês do vencimento, recorrências, itens planejados e estimativas pela média ou pelo orçamento); o menor saldo projetado; e os orçamentos por categoria no mês atual (gasto x teto). Use para 'quanto vou ter em março?', 'vou ficar no vermelho?', 'como está meu orçamento?'.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "simular_compra",
+    rotulo: "Simulando a compra",
+    description: "Simula uma compra na projeção dos próximos 12 meses, sem gravar nada: devolve o saldo de cada mês com e sem a compra, o menor saldo e o primeiro mês que ficaria negativo. No cartão de crédito, cada parcela entra no mês do vencimento da fatura. Use para 'posso comprar X?', 'e se eu parcelar em 10x?'. Se faltar o valor, pergunte. Se o cartão citado não existir ou houver mais de um possível, diga isso ao usuário e pergunte qual usar: não troque por outro cartão por conta própria.",
+    parameters: {
+      type: "object",
+      properties: {
+        valor: { type: "number", description: "Valor total da compra, em reais" },
+        parcelas: { type: "integer", minimum: 1, maximum: 48, description: "1 = à vista (padrão)" },
+        forma: { type: "string", enum: ["credito", "conta"], description: "credito = cartão de crédito (padrão); conta = à vista, PIX ou débito" },
+        cartao: { type: "string", description: "Nome do cartão de crédito; dispensável se ele tiver só um" },
+        data: { type: "string", description: "Data da compra, AAAA-MM-DD; sem data = hoje (não pode ser de mês passado)" },
+        descricao: { type: "string", description: "O que é, ex.: 'TV nova'" },
+      },
+      required: ["valor"],
+    },
+  },
 ];
 
 const ROTULOS = new Map(FERRAMENTAS.map((f) => [f.name, f.rotulo]));
@@ -149,6 +174,15 @@ const ESQUEMAS = {
     parcelas: z.number().int().min(1).max(48).optional(),
     estabelecimento: z.string().max(150).optional(),
   }),
+  projecao_planejamento: z.object({}),
+  simular_compra: z.object({
+    valor: z.number().positive().max(100_000_000),
+    parcelas: z.number().int().min(1).max(48).default(1),
+    forma: z.enum(["credito", "conta"]).default("credito"),
+    cartao: z.string().max(150).optional(),
+    data: dataIso.optional(),
+    descricao: z.string().max(MAX_DESCRICAO).optional(),
+  }),
 };
 type NomeFerramenta = keyof typeof ESQUEMAS;
 
@@ -169,6 +203,8 @@ export async function executarFerramenta(userId: string, nome: string, entrada: 
       case "resumo_investimentos": return { ok: true, resultado: await resumoInvestimentos(userId) };
       case "listar_cadastros": return { ok: true, resultado: await listarCadastros(userId) };
       case "propor_movimentacao": return await proporMovimentacao(userId, ESQUEMAS.propor_movimentacao.parse(entrada ?? {}));
+      case "projecao_planejamento": return { ok: true, resultado: resumirProjecao(await calcularPlanejamento(userId)) };
+      case "simular_compra": return await simularCompra(userId, ESQUEMAS.simular_compra.parse(entrada ?? {}));
     }
   } catch (erro) {
     if (erro instanceof z.ZodError) {
@@ -456,5 +492,105 @@ async function proporMovimentacao(userId: string, p: EntradaProposta): Promise<R
       resumo: `${p.tipo === "saida" ? "Despesa" : "Receita"} "${descricao}", ${formatarMoeda(valor)}, ${data}, ${cat.item.nome}, ${pagamento}${estabelecimento ? `, ${estabelecimento.nome}` : ""}`,
     },
     evento: { tipo: "proposta", proposta },
+  };
+}
+
+// ── Planejamento: projeção e simulação (só leitura) ──────────────────────────
+
+/** Mês da projeção em poucos números, por origem (o modelo não precisa de cada linha) */
+function resumirMes(m: MesPlanejamento) {
+  const soma = (filtro: (l: MesPlanejamento["linhas"][number]) => boolean) =>
+    r2(m.linhas.filter((l) => !l.realizado && filtro(l)).reduce((s, l) => s + l.valor, 0));
+  return {
+    mes: rotuloMes(m.mes),
+    entradas: m.entradas,
+    saidas: m.saidas,
+    saldoFimDoMes: m.saldoFinal,
+    entradasPorOrigem: {
+      recorrencias: soma((l) => l.sentido === "entrada" && l.origem === "recorrencia"),
+      planejadas: soma((l) => l.sentido === "entrada" && l.origem === "planejado"),
+      estimadasPelaMedia: soma((l) => l.sentido === "entrada" && l.origem === "estimativa"),
+    },
+    saidasPorOrigem: {
+      faturasCartao: soma((l) => l.origem === "fatura"),
+      recorrencias: soma((l) => l.sentido === "saida" && l.origem === "recorrencia"),
+      planejadas: soma((l) => l.sentido === "saida" && l.origem === "planejado"),
+      estimadasPelaMediaOuOrcamento: soma((l) => l.sentido === "saida" && l.origem === "estimativa"),
+      compraSimulada: soma((l) => l.origem === "simulacao"),
+    },
+  };
+}
+
+const menorSaldo = (r: ResultadoPlanejamento) => {
+  const m = r.meses.reduce((min, x) => (x.saldoFinal < min.saldoFinal ? x : min), r.meses[0]);
+  return { mes: rotuloMes(m.mes), saldo: m.saldoFinal };
+};
+
+function resumirProjecao(r: ResultadoPlanejamento) {
+  return {
+    observacao: "Projeção a partir do saldo das contas ativas. Cartão de crédito conta no mês do vencimento da fatura; receitas e gastos sem recorrência entram pela média dos últimos meses (ou pelo orçamento da categoria, quando há). É estimativa, não garantia.",
+    hoje: r.hoje,
+    saldoAtual: r.saldoAtual,
+    menorSaldoProjetado: menorSaldo(r),
+    meses: r.meses.map(resumirMes),
+    orcamentosDoMesAtual: r.orcamentos.map((o) => ({ categoria: o.categoria, orcamento: o.orcamento, gasto: o.gasto, percentual: o.percentual, previstoAteOFimDoMes: o.previsto })),
+  };
+}
+
+type EntradaSimulacao = z.infer<typeof ESQUEMAS.simular_compra>;
+
+async function simularCompra(userId: string, p: EntradaSimulacao): Promise<ResultadoFerramenta> {
+  const falha = (erro: string): ResultadoFerramenta => ({ ok: false, erro });
+  const data = p.data ?? hojeBrt();
+  if (data.slice(0, 7) < hojeBrt().slice(0, 7)) return falha("a data da compra não pode ser de um mês que já passou");
+
+  let cartao: { id: number; nome: string } | null = null;
+  if (p.forma === "credito") {
+    const credito = await db.select({ id: cartoes.id, nome: cartoes.nome }).from(cartoes)
+      .where(and(eq(cartoes.userId, userId), eq(cartoes.ativo, true), eq(cartoes.tipo, "credito")))
+      .orderBy(asc(cartoes.nome));
+    if (p.cartao) {
+      const r = buscarPorNome(p.cartao, credito);
+      if (!r.ok) return falha(erroDeNome("cartão de crédito", p.cartao, r));
+      cartao = r.item;
+    } else if (credito.length === 1) {
+      cartao = credito[0];
+    } else {
+      return falha(credito.length ? `informe o cartão: ${credito.map((c) => c.nome).join(", ")}` : "o usuário não tem cartão de crédito ativo; simule na conta");
+    }
+  }
+
+  const simulacao = {
+    descricao: p.descricao?.trim() ?? "",
+    valor: Math.round(p.valor * 100) / 100,
+    parcelas: p.parcelas,
+    data,
+    forma: p.forma,
+    cartaoId: cartao?.id ?? null,
+    categoria: null,
+  };
+  const [sem, com] = await Promise.all([calcularPlanejamento(userId), calcularPlanejamento(userId, simulacao)]);
+  const parcelasNoHorizonte = com.meses.flatMap((m) => m.linhas.filter((l) => l.origem === "simulacao").map((l) => ({ mes: rotuloMes(m.mes), valor: l.valor })));
+  const noHorizonte = r2(parcelasNoHorizonte.reduce((s, x) => s + x.valor, 0));
+  const negativo = com.meses.find((m) => m.saldoFinal < 0);
+
+  return {
+    ok: true,
+    resultado: {
+      observacao: "Simulação: nada foi gravado. A compra soma por cima da projeção normal. Para registrar, o usuário pode usar 'Simular compra' na página Planejamento (que salva como itens planejados) ou lançar a compra.",
+      compra: {
+        descricao: simulacao.descricao || null,
+        valor: simulacao.valor,
+        parcelas: simulacao.parcelas,
+        forma: cartao ? `cartão ${cartao.nome}` : "conta",
+        data,
+      },
+      parcelasNoHorizonte,
+      valorQueCaiDepoisDoHorizonte: r2(simulacao.valor - noHorizonte),
+      saldoPorMes: com.meses.map((m, i) => ({ mes: rotuloMes(m.mes), semACompra: sem.meses[i].saldoFinal, comACompra: m.saldoFinal })),
+      menorSaldoSemACompra: menorSaldo(sem),
+      menorSaldoComACompra: menorSaldo(com),
+      primeiroMesNegativoComACompra: negativo ? rotuloMes(negativo.mes) : null,
+    },
   };
 }
