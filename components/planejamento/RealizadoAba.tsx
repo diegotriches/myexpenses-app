@@ -22,7 +22,7 @@ const COR_TEXTO = {
 
 /**
  * Planejado x realizado dos meses que já passaram: o que entrou e saiu de fato, o gasto
- * contra o orçamento (valor atual, já que o orçamento não tem histórico) e os itens
+ * contra o orçamento (o valor daquele mês, se houver; senão o atual, já que o valor base não tem histórico) e os itens
  * planejados do mês, lançados ou não.
  */
 export default function RealizadoAba({ historico }: Props) {
@@ -131,7 +131,7 @@ export default function RealizadoAba({ historico }: Props) {
               </ul>
             )}
             {mes.categorias.length > 0 && (
-              <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Comparado com o valor atual de cada orçamento.</p>
+              <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Comparado com o valor daquele mês, quando foi definido um; nos outros, com o valor atual do orçamento.</p>
             )}
           </section>
 

@@ -68,7 +68,7 @@ export function useExcluirItemPlanejado() {
 
 export function useDefinirOrcamento() {
   return useMutacaoItem(
-    (dados: { categoria: string; valor: number }) => planejamentoService.definirOrcamento(dados),
+    (dados: { categoria: string; valor: number; valoresMes?: Record<string, number> }) => planejamentoService.definirOrcamento(dados),
     "Orçamento salvo",
     "Erro ao salvar o orçamento",
   );

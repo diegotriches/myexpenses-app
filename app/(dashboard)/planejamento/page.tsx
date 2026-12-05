@@ -70,7 +70,7 @@ function PlanejamentoConteudo() {
   }
   const [modalOrcamento, setModalOrcamento] = useState<{
     aberto: boolean;
-    inicial: { categoria: string; valor: number } | null;
+    inicial: { categoria: string; valor: number; valoresMes?: Record<string, number> } | null;
     /** Sugestão clicada: já escolhe a categoria e o valor, mas é um orçamento novo */
     sugerida?: { categoria: string; valor?: number };
   }>({ aberto: false, inicial: null });
@@ -286,10 +286,11 @@ function PlanejamentoConteudo() {
         <div key="orcamento" className="animate-conteudo-in">
           <OrcamentoAba
             orcamentos={data.orcamentos}
+            mesAtual={mesAtual}
             sugestoes={sugestoesOrcamento}
             nomeMes={nomeMesExtenso(mesAtual)}
             onNovo={(categoria, valor) => setModalOrcamento({ aberto: true, inicial: null, ...(categoria ? { sugerida: { categoria, valor } } : {}) })}
-            onEditar={(o) => setModalOrcamento({ aberto: true, inicial: { categoria: o.categoria, valor: o.orcamento } })}
+            onEditar={(o) => setModalOrcamento({ aberto: true, inicial: { categoria: o.categoria, valor: o.padrao, valoresMes: o.valoresMes } })}
             onRemover={setOrcamentoARemover}
           />
         </div>
@@ -444,6 +445,7 @@ function PlanejamentoConteudo() {
         categorias={categoriasSemOrcamento}
         sugestoes={sugestoesOrcamento}
         inicial={modalOrcamento.inicial}
+        meses={data.meses.map((m) => m.mes)}
         categoriaSugerida={modalOrcamento.sugerida}
       />
 

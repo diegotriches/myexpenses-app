@@ -51,7 +51,7 @@ export const planejamentoService = {
   },
 
   /** Cria ou troca o orçamento (teto mensal) da categoria */
-  definirOrcamento(dados: { categoria: string; valor: number }) {
+  definirOrcamento(dados: { categoria: string; valor: number; valoresMes?: Record<string, number> }) {
     return requisicao<{ ok: boolean }>("/api/planejamento/orcamentos", comJson("POST", dados), "Erro ao salvar o orçamento");
   },
 

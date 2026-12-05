@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { formatarMoeda } from "@/utils/formatadores";
 import {
-  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, parcelasSimuladas, projetarPlanejamento, realizadoPorMes, rotuloMes, situacaoOrcamento, somarMeses,
+  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, parcelasSimuladas, projetarPlanejamento, realizadoPorMes, rotuloMes, situacaoOrcamento, somarMeses, valorOrcamentoNoMes,
   type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type MetaEconomia, type RecorrenciaPlanejamento,
 } from "@/utils/planejamento";
 
@@ -176,7 +177,7 @@ describe("orçamento por categoria", () => {
       itens: [{ id: "c", grupoId: null, mes: "2026-12-01", tipo: "saida", descricao: "Ceia", valor: 100, categoria: "Mercado", realizado: false }],
       orcamentos: [{ categoria: "Mercado", valor: 500 }, { categoria: "Lazer", valor: 0 }],
     });
-    expect(r.orcamentos).toEqual([{ categoria: "Mercado", orcamento: 500, gasto: 450, previsto: 550, percentual: 90 }]);
+    expect(r.orcamentos).toEqual([{ categoria: "Mercado", orcamento: 500, padrao: 500, valoresMes: {}, gasto: 450, previsto: 550, percentual: 90 }]);
     expect(situacaoOrcamento(90)).toBe("atencao");
     expect(situacaoOrcamento(79)).toBe("ok");
     expect(situacaoOrcamento(101)).toBe("estourado");
@@ -337,5 +338,34 @@ describe("metas de economia", () => {
     const r = projetarPlanejamento({ ...vazio, hoje: HOJE, saldoAtual: 50000, metas: [meta({ valorAlvo: 24000, prazo: "2028-11" })] });
     expect(r.metas[0]).toMatchObject({ mesesRestantes: 24, aporteMensal: 1000 });
     expect(r.meses.reduce((s, m) => s + m.saidas, 0)).toBe(12000);
+  });
+});
+
+describe("orçamento com valor por mês", () => {
+  const presentes = { categoria: "Presentes", valor: 150, valoresMes: { "2026-12": 800, "2027-01": 300, "2026-10": 500 } };
+
+  it("valorOrcamentoNoMes: o do mês, se houver; senão o base", () => {
+    expect(valorOrcamentoNoMes(presentes, "2026-12")).toBe(800);
+    expect(valorOrcamentoNoMes(presentes, "2027-02")).toBe(150);
+    expect(valorOrcamentoNoMes({ categoria: "X", valor: 100 }, "2026-12")).toBe(100);
+  });
+
+  it("projeção e acompanhamento usam o valor do mês", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE,
+      gastosVariaveis: [{ data: "2026-12-02", valor: 100, categoria: "Presentes", tipo: "saida" }],
+      orcamentos: [presentes],
+    });
+    const linha = (i: number) => r.meses[i].linhas.find((l) => l.categoria === "Presentes");
+    expect(linha(0)).toMatchObject({ valor: 700, detalhe: `Restante do orçamento de ${formatarMoeda(800)} (valor deste mês)` });
+    expect(linha(1)?.valor).toBe(300);
+    expect(linha(2)).toMatchObject({ valor: 150, detalhe: `Restante do orçamento de ${formatarMoeda(150)}` });
+    expect(r.orcamentos[0]).toMatchObject({ orcamento: 800, padrao: 150, gasto: 100, percentual: 13 });
+  });
+
+  it("realizado dos meses passados usa o valor daquele mês", () => {
+    const h = realizadoPorMes([{ data: "2026-10-05", valor: 250, categoria: "Presentes", tipo: "saida" }], [presentes], [], HOJE, 3);
+    expect(h.find((m) => m.mes === "2026-10")?.categorias[0]).toMatchObject({ orcamento: 500, percentual: 50 });
+    expect(h.find((m) => m.mes === "2026-11")?.categorias[0]).toMatchObject({ orcamento: 150 });
   });
 });

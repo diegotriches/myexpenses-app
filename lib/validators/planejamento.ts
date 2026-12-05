@@ -33,10 +33,18 @@ export const esquemaItensEmLote = z.object({
 
 export const esquemaRealizado = z.object({ realizado: z.boolean({ message: "Informe se foi lançado" }) });
 
-/** Orçamento de uma categoria de despesa: teto mensal, o mesmo para todos os meses */
+/**
+ * Orçamento de uma categoria de despesa: valor base mensal e, opcionalmente, outro valor em
+ * meses do horizonte (`valoresMes`, "AAAA-MM" → valor). Sem `valoresMes`, os meses já
+ * definidos ficam como estão.
+ */
 export const esquemaOrcamento = z.object({
   categoria: z.string({ message: "Escolha a categoria" }).trim().min(1, "Escolha a categoria").max(100),
   valor: z.coerce.number({ message: "Valor inválido" }).positive("Informe um valor maior que zero").max(100_000_000, "Valor alto demais"),
+  valoresMes: z.record(
+    z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mês inválido"),
+    z.number({ message: "Valor inválido" }).positive("O valor do mês deve ser maior que zero").max(100_000_000, "Valor alto demais"),
+  ).optional(),
 });
 
 /** Compra simulada na projeção (POST /api/planejamento/simular): nada é gravado */

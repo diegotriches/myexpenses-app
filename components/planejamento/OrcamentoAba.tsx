@@ -7,11 +7,13 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useMoeda } from "@/hooks/useMoeda";
-import { situacaoOrcamento, type AcompanhamentoOrcamento, type MediaCategoria } from "@/utils/planejamento";
+import { rotuloMes, situacaoOrcamento, type AcompanhamentoOrcamento, type MediaCategoria } from "@/utils/planejamento";
 import { cn } from "@/lib/utils";
 
 interface Props {
   orcamentos: AcompanhamentoOrcamento[];
+  /** Mês atual (AAAA-MM): meses com valor próprio a partir dele aparecem no cartão */
+  mesAtual: string;
   /** Média de tudo o que se gastou por categoria (sugestões para começar) */
   sugestoes: MediaCategoria[];
   /** "Dezembro de 2026" */
@@ -32,12 +34,24 @@ const COR_TEXTO = {
  * Orçamento por categoria no mês atual: gasto (tudo da categoria, pela data da compra)
  * contra o teto, quanto falta e o que já está previsto até o fim do mês.
  */
-export default function OrcamentoAba({ orcamentos, sugestoes, nomeMes, onNovo, onEditar, onRemover }: Props) {
+export default function OrcamentoAba({ orcamentos, mesAtual, sugestoes, nomeMes, onNovo, onEditar, onRemover }: Props) {
   const fmt = useMoeda();
   const comOrcamento = new Set(orcamentos.map((o) => o.categoria));
   const sugestoesLivres = sugestoes.filter((s) => !comOrcamento.has(s.categoria)).slice(0, 4);
   const totalOrcado = orcamentos.reduce((s, o) => s + o.orcamento, 0);
   const totalGasto = orcamentos.reduce((s, o) => s + o.gasto, 0);
+
+  // Valor deste mês diferente do base e os próximos meses com valor próprio
+  const renderMesesDiferentes = (o: AcompanhamentoOrcamento) => {
+    const proximos = Object.entries(o.valoresMes).filter(([m]) => m > mesAtual).sort(([a], [b]) => a.localeCompare(b));
+    if (o.orcamento === o.padrao && proximos.length === 0) return null;
+    return (
+      <p className="mt-1.5 border-t border-gray-100 pt-1.5 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+        {o.orcamento !== o.padrao && <>Valor deste mês; nos outros, {fmt(o.padrao)}. </>}
+        {proximos.length > 0 && <>Outro valor em {proximos.map(([m, v]) => `${rotuloMes(m)} (${fmt(v)})`).join(", ")}.</>}
+      </p>
+    );
+  };
 
   const renderSugestoes = () => sugestoesLivres.length > 0 && (
     <div className="space-y-2">
@@ -141,6 +155,7 @@ export default function OrcamentoAba({ orcamentos, sugestoes, nomeMes, onNovo, o
                   Previsto até o fim do mês: {fmt(o.previsto)} (com recorrências e itens planejados)
                 </p>
               )}
+              {renderMesesDiferentes(o)}
             </Card>
           );
         })}

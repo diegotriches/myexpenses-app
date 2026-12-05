@@ -23,6 +23,9 @@
 //    Categoria com orçamento troca a média por "orçamento menos o que já se sabe" no mês:
 //    lançamentos com data no mês (inclui parcelas futuras e o já gasto no mês atual),
 //    recorrências que ainda vão ocorrer no mês e itens planejados.
+//    Valor por mês (05/12/2026): o orçamento continua com um valor base, e meses
+//    específicos podem ter outro valor (`valoresMes`, ex.: Presentes maior em dezembro);
+//    vale na projeção, no acompanhamento do mês atual e no realizado dos meses passados.
 //  - Simulação de compra (etapa 3): parcelas divididas como na gravação (distribuirValor),
 //    uma por mês a partir da data; no crédito, cada uma no mês do vencimento da fatura em
 //    que cai; na conta, no mês da data. Soma por cima de tudo, sem mexer nas estimativas
@@ -106,16 +109,29 @@ export interface ParcelaSimulada {
   valor: number;
 }
 
-/** Teto mensal de uma categoria de despesa (vale para todos os meses) */
+/** Teto mensal de uma categoria de despesa: valor base e, se houver, outro valor em meses específicos */
 export interface Orcamento {
   categoria: string;
   valor: number;
+  /** "AAAA-MM" → valor daquele mês, no lugar do base */
+  valoresMes?: Record<string, number>;
+}
+
+/** Orçamento que vale no mês ("AAAA-MM"): o do mês, se houver, senão o base */
+export function valorOrcamentoNoMes(o: Orcamento, mes: string): number {
+  const doMes = o.valoresMes?.[mes];
+  return doMes !== undefined && doMes > 0 ? doMes : o.valor;
 }
 
 /** Orçamento no mês atual: quanto já foi gasto e quanto já está previsto até o fim do mês */
 export interface AcompanhamentoOrcamento {
   categoria: string;
+  /** Orçamento que vale no mês atual (o do mês, se houver, senão o base) */
   orcamento: number;
+  /** Valor base, dos meses sem valor próprio */
+  padrao: number;
+  /** Meses com valor próprio ("AAAA-MM" → valor), inclusive passados */
+  valoresMes: Record<string, number>;
   gasto: number;
   /** Gasto + recorrências que ainda vão ocorrer no mês + itens planejados */
   previsto: number;
@@ -184,7 +200,7 @@ export interface ForaDaEstimativa {
 /** Categoria com orçamento num mês que já passou */
 export interface CategoriaRealizada {
   categoria: string;
-  /** Valor atual do orçamento (não há histórico de orçamento) */
+  /** Orçamento do mês: o valor daquele mês, se houver, senão o base atual (não há histórico do base) */
   orcamento: number;
   gasto: number;
   percentual: number;
@@ -476,13 +492,14 @@ export function projetarPlanejamento(p: {
   for (const mes of meses) {
     for (const [chave, o] of orcamentoPorChave) {
       const c = conhecido(mes, chave);
-      const valor = r2(Math.max(0, o.valor - c.lancado - c.recorrencias - c.planejado));
+      const teto = valorOrcamentoNoMes(o, mes);
+      const valor = r2(Math.max(0, teto - c.lancado - c.recorrencias - c.planejado));
       if (valor <= 0) continue;
       adicionar(mes, {
         id: `orcamento-${mes}-${chave}`,
         origem: "estimativa",
         descricao: o.categoria,
-        detalhe: `Restante do orçamento de ${formatarMoeda(o.valor)}`,
+        detalhe: `Restante do orçamento de ${formatarMoeda(teto)}${teto !== o.valor ? " (valor deste mês)" : ""}`,
         categoria: o.categoria,
         data: null,
         valor,
@@ -581,12 +598,15 @@ export function projetarPlanejamento(p: {
   const orcamentos: AcompanhamentoOrcamento[] = [...orcamentoPorChave].map(([chave, o]) => {
     const c = conhecido(mesAtual, chave);
     const gasto = r2(c.lancado);
+    const teto = valorOrcamentoNoMes(o, mesAtual);
     return {
       categoria: o.categoria,
-      orcamento: r2(o.valor),
+      orcamento: r2(teto),
+      padrao: r2(o.valor),
+      valoresMes: o.valoresMes ?? {},
       gasto,
       previsto: r2(gasto + c.recorrencias + c.planejado),
-      percentual: o.valor > 0 ? Math.round((gasto / o.valor) * 100) : 0,
+      percentual: teto > 0 ? Math.round((gasto / teto) * 100) : 0,
     };
   }).sort((a, b) => b.percentual - a.percentual || a.categoria.localeCompare(b.categoria));
 
@@ -619,7 +639,7 @@ export function projetarPlanejamento(p: {
 
 /**
  * Planejado x realizado dos `meses` meses completos antes do mês de hoje, do mais recente
- * para o mais antigo. Não usa foto da projeção: compara com o orçamento (valor atual) e com
+ * para o mais antigo. Não usa foto da projeção: compara com o orçamento (o valor do mês, se houver, senão o base atual) e com
  * os itens planejados de cada mês.
  */
 export function realizadoPorMes(
@@ -639,7 +659,8 @@ export function realizadoPorMes(
       const gasto = r2(doMes
         .filter((g) => g.tipo !== "entrada" && (g.categoria || "Sem categoria") === o.categoria)
         .reduce((s, g) => s + valorNoSentido(g), 0));
-      return { categoria: o.categoria, orcamento: r2(o.valor), gasto, percentual: Math.round((gasto / o.valor) * 100) };
+      const teto = valorOrcamentoNoMes(o, mes);
+      return { categoria: o.categoria, orcamento: r2(teto), gasto, percentual: Math.round((gasto / teto) * 100) };
     }).sort((a, b) => b.percentual - a.percentual || a.categoria.localeCompare(b.categoria));
     return {
       mes,

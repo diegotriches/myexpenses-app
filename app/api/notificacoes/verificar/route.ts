@@ -8,7 +8,7 @@ import { respostaDeErro } from "@/lib/rota";
 import { formatarMoeda } from "@/utils/formatadores";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { diasAteData, formatarDataParaExibicao, intervaloMesUtc, isoDoDia } from "@/utils/dateUtils";
-import { situacaoOrcamento } from "@/utils/planejamento";
+import { situacaoOrcamento, valorOrcamentoNoMes } from "@/utils/planejamento";
 
 // ── Helper ────────────────────────────────────────────────────────────────────
 
@@ -202,7 +202,8 @@ export async function POST() {
           ));
 
         for (const teto of tetos) {
-          const valorTeto = Number(teto.valor);
+          // O valor deste mês, se houver, senão o base
+          const valorTeto = valorOrcamentoNoMes({ categoria: teto.categoria, valor: Number(teto.valor), valoresMes: teto.valoresMes ?? {} }, mesRef);
           if (valorTeto <= 0) continue;
           const gasto = gastos
             .filter((g) => g.categoria === teto.categoria)

@@ -969,6 +969,8 @@ export const orcamentos = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     categoria: text("categoria").notNull(),
     valor: numeric("valor", { precision: 14, scale: 2 }).notNull(),
+    // Meses com outro valor no lugar do base: { "AAAA-MM": valor } (desde 05/12/2026)
+    valoresMes: jsonb("valores_mes").$type<Record<string, number>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
