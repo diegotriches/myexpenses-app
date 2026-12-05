@@ -252,3 +252,40 @@ describe("planejado x realizado", () => {
     expect(r.historico[0]).toMatchObject({ mes: "2026-11", saidas: 200 });
   });
 });
+
+describe("categorias fora da estimativa", () => {
+  const g = (data: string, valor: number, categoria: string, tipo = "saida"): GastoVariavel => ({ data, valor, categoria, tipo });
+  const lancamentos = [
+    g("2026-11-05", 4000, "Salário", "entrada"),
+    g("2026-11-10", 2600, "Investimentos", "entrada"),
+    g("2026-11-12", 1200, "Utensílios"),
+    g("2026-11-15", 600, "Mercado"),
+  ];
+
+  it("categoria fora sai da estimativa, mas a média continua listada e marcada", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE, gastosVariaveis: lancamentos,
+      foraDaEstimativa: [{ categoria: "Investimentos", sentido: "entrada" }, { categoria: "Utensílios", sentido: "saida" }],
+    });
+    expect(r.meses[1]).toMatchObject({ estimativaEntradas: 4000, estimativa: 600 });
+    expect(r.medias.find((m) => m.categoria === "Investimentos")).toMatchObject({ media: 2600, fora: true });
+    expect(r.medias.find((m) => m.categoria === "Salário")?.fora).toBeUndefined();
+  });
+
+  it("o sentido conta: tirar a despesa não tira a receita de mesmo nome", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE, gastosVariaveis: lancamentos,
+      foraDaEstimativa: [{ categoria: "Investimentos", sentido: "saida" }],
+    });
+    expect(r.meses[1].estimativaEntradas).toBe(6600);
+  });
+
+  it("categoria com orçamento segue pelo orçamento, mesmo marcada fora", () => {
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE, gastosVariaveis: lancamentos,
+      orcamentos: [{ categoria: "Utensílios", valor: 300 }],
+      foraDaEstimativa: [{ categoria: "Utensílios", sentido: "saida" }],
+    });
+    expect(r.meses[1].linhas.find((l) => l.categoria === "Utensílios")).toMatchObject({ porOrcamento: true, valor: 300 });
+  });
+});

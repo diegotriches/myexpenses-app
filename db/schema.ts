@@ -976,3 +976,22 @@ export const orcamentos = pgTable(
     userCategoriaUq: uniqueIndex("orcamentos_user_categoria_uq").on(table.userId, table.categoria),
   }),
 );
+
+// ESTIMATIVA: categorias que o usuário tirou da estimativa pela média no planejamento
+// (receitas esporádicas, compras pontuais). Pelo nome da categoria e pelo sentido, como
+// nas transações; renomear a categoria atualiza aqui. Regras em utils/planejamento.ts.
+export const estimativaExclusoes = pgTable(
+  "estimativa_exclusoes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    categoria: text("categoria").notNull(),
+    sentido: text("sentido", { enum: ["entrada", "saida"] }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    userCategoriaSentidoUq: uniqueIndex("estimativa_exclusoes_user_categoria_sentido_uq").on(table.userId, table.categoria, table.sentido),
+  }),
+);

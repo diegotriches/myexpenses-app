@@ -27,6 +27,10 @@
 //    uma por mês a partir da data; no crédito, cada uma no mês do vencimento da fatura em
 //    que cai; na conta, no mês da data. Soma por cima de tudo, sem mexer nas estimativas
 //    ("e se eu comprar isto além do normal?"), e nada é gravado.
+//  - Categorias fora da estimativa (05/12/2026): o usuário tira da média categorias
+//    esporádicas (receita de Investimentos, compra pontual de Utensílios). Elas deixam de
+//    ter linha de estimativa; o que já se sabe delas (recorrências, parcelas, itens
+//    planejados) continua contando. Categoria com orçamento segue pelo orçamento.
 //  - Planejado x realizado (etapa 3): últimos meses completos, sem foto da projeção:
 //    entradas e gastos reais pela data da compra, orçado x gasto nas categorias com
 //    orçamento (o orçamento não tem histórico: vale o valor atual) e os itens planejados
@@ -161,6 +165,14 @@ export interface MesPlanejamento {
 export interface MediaCategoria {
   categoria: string;
   media: number;
+  sentido: Sentido;
+  /** Tirada da estimativa pelo usuário (a média aparece, mas não entra na projeção) */
+  fora?: boolean;
+}
+
+/** Categoria que o usuário tirou da estimativa pela média, num sentido */
+export interface ForaDaEstimativa {
+  categoria: string;
   sentido: Sentido;
 }
 
@@ -305,6 +317,7 @@ export function projetarPlanejamento(p: {
   gastosVariaveis: GastoVariavel[];
   itens: ItemPlanejado[];
   orcamentos?: Orcamento[];
+  foraDaEstimativa?: ForaDaEstimativa[];
   simulacao?: SimulacaoCompra | null;
   horizonte?: number;
 }): ResultadoPlanejamento {
@@ -408,7 +421,10 @@ export function projetarPlanejamento(p: {
   });
 
   // Estimativa: categoria com orçamento usa o orçamento; as demais, a média
-  const { medias, mesesConsiderados } = mediaPorCategoria(p.gastosVariaveis, p.hoje);
+  const foraDaMedia = new Set((p.foraDaEstimativa ?? []).map((f) => chaveCategoria(f.sentido, f.categoria)));
+  const { medias: mediasCalculadas, mesesConsiderados } = mediaPorCategoria(p.gastosVariaveis, p.hoje);
+  // As fora da estimativa continuam na lista (a tela mostra a média), marcadas
+  const medias = mediasCalculadas.map((m) => (foraDaMedia.has(chaveCategoria(m.sentido, m.categoria)) ? { ...m, fora: true } : m));
   const jaLancado = lancadoNoMesAtual(p.gastosVariaveis, p.hoje);
   for (const mes of meses) {
     for (const [chave, o] of orcamentoPorChave) {
@@ -427,9 +443,9 @@ export function projetarPlanejamento(p: {
         porOrcamento: true,
       });
     }
-    for (const { categoria, media, sentido } of medias) {
+    for (const { categoria, media, sentido, fora } of medias) {
       const chave = chaveCategoria(sentido, categoria);
-      if (orcamentoPorChave.has(chave)) continue;
+      if (fora || orcamentoPorChave.has(chave)) continue;
       const descontos = (mes === mesAtual ? jaLancado.get(chave) ?? 0 : 0) + (planejadoPorMesCategoria.get(`${mes}|${chave}`) ?? 0);
       const valor = r2(Math.max(0, media - descontos));
       if (valor <= 0) continue;

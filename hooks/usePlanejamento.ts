@@ -100,3 +100,11 @@ export function useSalvarSimulacao() {
     "Erro ao salvar no planejamento",
   );
 }
+
+export function useAjustarEstimativa() {
+  return useMutacaoItem(
+    (dados: { categoria: string; sentido: Sentido; incluir: boolean }) => planejamentoService.ajustarEstimativa(dados),
+    "",
+    "Erro ao ajustar a estimativa",
+  );
+}

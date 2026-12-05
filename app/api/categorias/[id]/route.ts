@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { categorias, transacoes, recorrencias, planejamentoItens, orcamentos } from "@/db/schema";
+import { categorias, transacoes, recorrencias, planejamentoItens, orcamentos, estimativaExclusoes } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import {
@@ -156,6 +156,17 @@ export async function PUT(
             eq(planejamentoItens.categoria, atual.nome),
             eq(planejamentoItens.tipo, tipoMov === "entrada" ? "entrada" : "saida"),
           ));
+        // Marca "fora da estimativa": acompanha o nome; se já houver com o nome novo, fica a dela
+        const sentidoMov = tipoMov === "entrada" ? "entrada" : "saida";
+        const [jaFora] = await db.select({ id: estimativaExclusoes.id }).from(estimativaExclusoes)
+          .where(and(eq(estimativaExclusoes.userId, userId), eq(estimativaExclusoes.categoria, nome), eq(estimativaExclusoes.sentido, sentidoMov))).limit(1);
+        if (jaFora) {
+          await db.delete(estimativaExclusoes).where(and(eq(estimativaExclusoes.userId, userId), eq(estimativaExclusoes.categoria, atual.nome), eq(estimativaExclusoes.sentido, sentidoMov)));
+        } else {
+          await db.update(estimativaExclusoes).set({ categoria: nome })
+            .where(and(eq(estimativaExclusoes.userId, userId), eq(estimativaExclusoes.categoria, atual.nome), eq(estimativaExclusoes.sentido, sentidoMov)));
+        }
+
         if (tipoMov === "saida") {
           // Já existe orçamento com o nome novo: ele vale, e o antigo sai (o nome é único por usuário)
           const [jaTem] = await db.select({ id: orcamentos.id }).from(orcamentos)
@@ -237,6 +248,13 @@ export async function DELETE(
     for (const tipoMov of tiposDeMovimentacao(categoria)) {
       // Outra categoria de mesmo nome ainda cobre esse tipo: nada a mover
       if (await outraCategoriaCobre(userId, categoria, tipoMov)) continue;
+
+      // A marca "fora da estimativa" da categoria excluída sai junto (não passa ao destino)
+      await db.delete(estimativaExclusoes).where(and(
+        eq(estimativaExclusoes.userId, userId),
+        eq(estimativaExclusoes.categoria, categoria.nome),
+        eq(estimativaExclusoes.sentido, tipoMov === "entrada" ? "entrada" : "saida"),
+      ));
 
       // Orçamento da categoria excluída sai: somá-lo ao destino distorceria o teto dele
       if (tipoMov === "saida") {

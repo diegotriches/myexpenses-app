@@ -14,6 +14,7 @@ import { AbasSecao } from "@/components/common/AbasSecao";
 import OrcamentoAba from "@/components/planejamento/OrcamentoAba";
 import OrcamentoModal from "@/components/planejamento/OrcamentoModal";
 import SimulacaoModal from "@/components/planejamento/SimulacaoModal";
+import EstimativaModal from "@/components/planejamento/EstimativaModal";
 import RealizadoAba from "@/components/planejamento/RealizadoAba";
 import ItemPlanejadoModal from "@/components/planejamento/ItemPlanejadoModal";
 import DetalheMesPlanejamento, { nomeMesExtenso } from "@/components/planejamento/DetalheMesPlanejamento";
@@ -81,6 +82,7 @@ function PlanejamentoConteudo() {
   const salvarSimulacao = useSalvarSimulacao();
   const [simulacao, setSimulacao] = useState<{ dados: SimulacaoCompra; resultado: ResultadoPlanejamento } | null>(null);
   const [modalSimulacao, setModalSimulacao] = useState(false);
+  const [modalEstimativa, setModalEstimativa] = useState(false);
 
   const [mesSelecionado, setMesSelecionado] = useState<string | null>(null);
   const [modal, setModal] = useState<{ aberto: boolean; item: ItemPlanejado | null; mes?: string }>({ aberto: false, item: null });
@@ -291,7 +293,10 @@ function PlanejamentoConteudo() {
           </div>
         </div>
       ) : (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => setModalEstimativa(true)}>
+            <SlidersHorizontal className="h-4 w-4" />Ajustar estimativa
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setModalSimulacao(true)}>
             <FlaskConical className="h-4 w-4" />Simular compra
           </Button>
@@ -347,6 +352,7 @@ function PlanejamentoConteudo() {
           ? `Receitas e gastos sem recorrência estimados pela média de ${data.mesesConsiderados} ${data.mesesConsiderados === 1 ? "mês" : "meses"} por categoria (no mês atual, só o que falta). Parcelas, recorrências e faturas entram pelo valor exato; o cartão de crédito conta no mês do vencimento da fatura. Um item planejado na mesma categoria desconta da estimativa.`
           : "Ainda não há meses completos para estimar receitas e gastos pela média. Parcelas, recorrências e faturas entram pelo valor exato; o cartão de crédito conta no mês do vencimento da fatura."}
         {data.orcamentos.length > 0 && " Categorias com orçamento usam o orçamento no lugar da média."}
+        {data.medias.some((m) => m.fora) && ` ${data.medias.filter((m) => m.fora).length === 1 ? "Uma categoria está fora" : `${data.medias.filter((m) => m.fora).length} categorias estão fora`} da estimativa (Ajustar estimativa).`}
       </p>
       </div>
       )}
@@ -365,6 +371,14 @@ function PlanejamentoConteudo() {
         inicial={simulacao?.dados ?? null}
         onSimular={executarSimulacao}
         carregando={simular.isPending}
+      />
+
+      <EstimativaModal
+        aberto={modalEstimativa}
+        onFechar={() => setModalEstimativa(false)}
+        medias={data.medias}
+        comOrcamento={comOrcamento}
+        mesesConsiderados={data.mesesConsiderados}
       />
 
       <OrcamentoModal

@@ -5,7 +5,7 @@
 
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { cartoes, contas, faturas, orcamentos, planejamentoItens, recorrencias, transacoes } from "@/db/schema";
+import { cartoes, contas, estimativaExclusoes, faturas, orcamentos, planejamentoItens, recorrencias, transacoes } from "@/db/schema";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { intervaloMesUtc } from "@/utils/dateUtils";
 import {
@@ -25,7 +25,7 @@ export async function calcularPlanejamento(userId: string, simulacao?: Simulacao
   const { inicio } = intervaloMesUtc(ano, mes, MESES_MEDIA);
   const { fimExclusivo } = intervaloMesUtc(ano, mes + HORIZONTE_MESES - 1);
 
-  const [contasAtivas, cartoesUsuario, faturasAbertas, recorrenciasAtivas, gastos, itens, tetos] = await Promise.all([
+  const [contasAtivas, cartoesUsuario, faturasAbertas, recorrenciasAtivas, gastos, itens, tetos, exclusoes] = await Promise.all([
     db.select({ saldo: contas.saldoAtual }).from(contas).where(and(eq(contas.userId, userId), eq(contas.ativo, true))),
     db.select().from(cartoes).where(eq(cartoes.userId, userId)),
     db.select().from(faturas).where(and(eq(faturas.userId, userId), eq(faturas.paga, false))),
@@ -46,6 +46,7 @@ export async function calcularPlanejamento(userId: string, simulacao?: Simulacao
       )),
     db.select().from(planejamentoItens).where(eq(planejamentoItens.userId, userId)).orderBy(asc(planejamentoItens.mes)),
     db.select({ categoria: orcamentos.categoria, valor: orcamentos.valor }).from(orcamentos).where(eq(orcamentos.userId, userId)),
+    db.select({ categoria: estimativaExclusoes.categoria, sentido: estimativaExclusoes.sentido }).from(estimativaExclusoes).where(eq(estimativaExclusoes.userId, userId)),
   ]);
 
   const cartaoPorId = new Map(cartoesUsuario.map((c) => [c.id, c]));
@@ -112,6 +113,7 @@ export async function calcularPlanejamento(userId: string, simulacao?: Simulacao
     gastosVariaveis: listaGastos,
     itens: listaItens,
     orcamentos: tetos.map((t) => ({ categoria: t.categoria, valor: Number(t.valor) })),
+    foraDaEstimativa: exclusoes,
     simulacao: simulacao ?? null,
   });
 }

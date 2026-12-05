@@ -36,6 +36,11 @@ export const planejamentoService = {
     return requisicao<{ ok: boolean }>(`/api/planejamento/itens/${id}`, comJson("PATCH", { realizado }), "Erro ao atualizar o item planejado");
   },
 
+  /** Liga ou desliga a categoria na estimativa pela média */
+  ajustarEstimativa(dados: { categoria: string; sentido: Sentido; incluir: boolean }) {
+    return requisicao<{ ok: boolean }>("/api/planejamento/estimativa", comJson("POST", dados), "Erro ao ajustar a estimativa");
+  },
+
   /** Cria ou troca o orçamento (teto mensal) da categoria */
   definirOrcamento(dados: { categoria: string; valor: number }) {
     return requisicao<{ ok: boolean }>("/api/planejamento/orcamentos", comJson("POST", dados), "Erro ao salvar o orçamento");

@@ -49,3 +49,10 @@ export const esquemaSimulacao = z.object({
   cartaoId: z.coerce.number().int().positive().nullish().transform((c) => c ?? null),
   categoria: z.string().trim().max(100).nullish().transform((c) => c || null),
 }).refine((s) => s.forma !== "credito" || s.cartaoId !== null, { message: "Escolha o cartão", path: ["cartaoId"] });
+
+/** Liga ou desliga uma categoria na estimativa pela média */
+export const esquemaEstimativa = z.object({
+  categoria: z.string({ message: "Informe a categoria" }).trim().min(1, "Informe a categoria").max(100),
+  sentido: z.enum(["entrada", "saida"], { message: "Sentido inválido" }),
+  incluir: z.boolean({ message: "Informe se a categoria entra na estimativa" }),
+});
