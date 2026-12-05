@@ -11,7 +11,7 @@ jobs:
   validar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -38,7 +38,7 @@ jobs:
             # Se a exclusão falhar, a branch expira sozinha em 2 horas
             echo "expira=$(date -u --date "+2 hours" +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.neon.outputs.ok == 'true'
       - uses: actions/setup-node@v4
         if: steps.neon.outputs.ok == 'true'
