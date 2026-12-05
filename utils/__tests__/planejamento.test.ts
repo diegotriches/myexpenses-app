@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, parcelasSimuladas, projetarPlanejamento, rotuloMes, situacaoOrcamento, somarMeses,
+  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, parcelasSimuladas, projetarPlanejamento, realizadoPorMes, rotuloMes, situacaoOrcamento, somarMeses,
   type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento,
 } from "@/utils/planejamento";
 
@@ -216,5 +216,39 @@ describe("simulação de compra", () => {
     expect(r.meses[1].linhas[0]).toMatchObject({ origem: "simulacao", descricao: "TV", detalhe: "parcela 1/3 · fatura Nubank", valor: 100 });
     expect(r.meses[3].saldoFinal).toBe(base.meses[3].saldoFinal - 300);
     expect(r.meses[11].saldoFinal).toBe(700);
+  });
+});
+
+describe("planejado x realizado", () => {
+  const g = (data: string, valor: number, categoria: string, tipo = "saida", fixo = false): GastoVariavel => ({ data, valor, categoria, tipo, fixo });
+
+  it("meses completos do mais recente ao mais antigo, com entradas, gastos e orçado x gasto", () => {
+    const h = realizadoPorMes(
+      [
+        g("2026-11-05", 5000, "Salário", "entrada"),
+        g("2026-11-10", 400, "Mercado"),
+        g("2026-11-12", 300, "Mercado", "saida", true), // parcela conta
+        g("2026-11-20", 50, "Mercado", "estorno"),       // estorno abate
+        g("2026-11-25", 100, "Lazer"),
+        g("2026-12-02", 999, "Mercado"),                 // mês atual: fora
+      ],
+      [{ categoria: "Mercado", valor: 500 }, { categoria: "Viagem", valor: 1000 }],
+      [{ id: "i", grupoId: null, mes: "2026-11-01", tipo: "saida", descricao: "IPVA", valor: 900, categoria: null, realizado: true }],
+      HOJE, 3,
+    );
+    expect(h.map((m) => m.mes)).toEqual(["2026-11", "2026-10", "2026-09"]);
+    expect(h[0]).toMatchObject({ entradas: 5000, saidas: 750, resultado: 4250 });
+    expect(h[0].categorias).toEqual([
+      { categoria: "Mercado", orcamento: 500, gasto: 650, percentual: 130 },
+      { categoria: "Viagem", orcamento: 1000, gasto: 0, percentual: 0 },
+    ]);
+    expect(h[0].itens.map((i) => i.descricao)).toEqual(["IPVA"]);
+    expect(h[1]).toMatchObject({ entradas: 0, saidas: 0, itens: [] });
+  });
+
+  it("vem no resultado da projeção", () => {
+    const r = projetarPlanejamento({ ...vazio, hoje: HOJE, gastosVariaveis: [g("2026-11-10", 200, "Lazer")] });
+    expect(r.historico).toHaveLength(6);
+    expect(r.historico[0]).toMatchObject({ mes: "2026-11", saidas: 200 });
   });
 });

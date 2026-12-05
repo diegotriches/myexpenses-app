@@ -27,6 +27,10 @@
 //    uma por mês a partir da data; no crédito, cada uma no mês do vencimento da fatura em
 //    que cai; na conta, no mês da data. Soma por cima de tudo, sem mexer nas estimativas
 //    ("e se eu comprar isto além do normal?"), e nada é gravado.
+//  - Planejado x realizado (etapa 3): últimos meses completos, sem foto da projeção:
+//    entradas e gastos reais pela data da compra, orçado x gasto nas categorias com
+//    orçamento (o orçamento não tem histórico: vale o valor atual) e os itens planejados
+//    de cada mês, lançados ou não.
 
 import type { RecorrenciaAgenda } from "@/utils/agendaUtils";
 import { calcularDataVencimento, calcularFaturaDaTransacao, distribuirValor } from "@/utils/faturaUtils";
@@ -160,6 +164,27 @@ export interface MediaCategoria {
   sentido: Sentido;
 }
 
+/** Categoria com orçamento num mês que já passou */
+export interface CategoriaRealizada {
+  categoria: string;
+  /** Valor atual do orçamento (não há histórico de orçamento) */
+  orcamento: number;
+  gasto: number;
+  percentual: number;
+}
+
+/** Um mês completo: o que de fato entrou e saiu, contra o orçamento e os itens planejados */
+export interface MesRealizado {
+  mes: string; // AAAA-MM
+  /** Receitas lançadas no mês */
+  entradas: number;
+  /** Gastos do mês pela data da compra (estorno abate), inclusive cartão e parcelas */
+  saidas: number;
+  resultado: number;
+  categorias: CategoriaRealizada[];
+  itens: ItemPlanejado[];
+}
+
 export interface ResultadoPlanejamento {
   hoje: string;
   saldoAtual: number;
@@ -170,6 +195,8 @@ export interface ResultadoPlanejamento {
   orcamentos: AcompanhamentoOrcamento[];
   /** Média de tudo o que se gastou por categoria (inclui parcelas e recorrências): sugestão de orçamento */
   mediasTotais: MediaCategoria[];
+  /** Últimos meses completos, do mais recente para o mais antigo (planejado x realizado) */
+  historico: MesRealizado[];
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -478,7 +505,44 @@ export function projetarPlanejamento(p: {
 
   const mediasTotais = mediaPorCategoria(p.gastosVariaveis, p.hoje, MESES_MEDIA, true).medias.filter((m) => m.sentido === "saida");
 
-  return { hoje: p.hoje, saldoAtual: r2(p.saldoAtual), meses: resultado, medias, mesesConsiderados, orcamentos, mediasTotais };
+  const historico = realizadoPorMes(p.gastosVariaveis, p.orcamentos ?? [], p.itens, p.hoje);
+
+  return { hoje: p.hoje, saldoAtual: r2(p.saldoAtual), meses: resultado, medias, mesesConsiderados, orcamentos, mediasTotais, historico };
+}
+
+/**
+ * Planejado x realizado dos `meses` meses completos antes do mês de hoje, do mais recente
+ * para o mais antigo. Não usa foto da projeção: compara com o orçamento (valor atual) e com
+ * os itens planejados de cada mês.
+ */
+export function realizadoPorMes(
+  lancamentos: GastoVariavel[],
+  orcamentos: Orcamento[],
+  itens: ItemPlanejado[],
+  hoje: string,
+  meses = MESES_MEDIA,
+): MesRealizado[] {
+  const mesAtual = hoje.slice(0, 7);
+  const tetos = orcamentos.filter((o) => o.valor > 0);
+  return Array.from({ length: meses }, (_, i) => somarMeses(mesAtual, -(i + 1))).map((mes) => {
+    const doMes = lancamentos.filter((g) => g.data.slice(0, 7) === mes);
+    const entradas = r2(doMes.filter((g) => g.tipo === "entrada").reduce((s, g) => s + g.valor, 0));
+    const saidas = r2(doMes.filter((g) => g.tipo !== "entrada").reduce((s, g) => s + valorNoSentido(g), 0));
+    const categorias = tetos.map((o) => {
+      const gasto = r2(doMes
+        .filter((g) => g.tipo !== "entrada" && (g.categoria || "Sem categoria") === o.categoria)
+        .reduce((s, g) => s + valorNoSentido(g), 0));
+      return { categoria: o.categoria, orcamento: r2(o.valor), gasto, percentual: Math.round((gasto / o.valor) * 100) };
+    }).sort((a, b) => b.percentual - a.percentual || a.categoria.localeCompare(b.categoria));
+    return {
+      mes,
+      entradas,
+      saidas,
+      resultado: r2(entradas - saidas),
+      categorias,
+      itens: itens.filter((it) => it.mes.slice(0, 7) === mes),
+    };
+  });
 }
 
 /** Parcelas da compra simulada, com o mês em que cada uma sai do caixa */

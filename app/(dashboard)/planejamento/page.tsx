@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BsCalendar3 } from "react-icons/bs";
-import { AlertTriangle, ArrowDownUp, CalendarRange, FlaskConical, Landmark, Loader2, Plus, Save, SlidersHorizontal, Target, TrendingDown, Wallet, X } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, CalendarRange, FlaskConical, History, Landmark, Loader2, Plus, Save, SlidersHorizontal, Target, TrendingDown, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +14,7 @@ import { AbasSecao } from "@/components/common/AbasSecao";
 import OrcamentoAba from "@/components/planejamento/OrcamentoAba";
 import OrcamentoModal from "@/components/planejamento/OrcamentoModal";
 import SimulacaoModal from "@/components/planejamento/SimulacaoModal";
+import RealizadoAba from "@/components/planejamento/RealizadoAba";
 import ItemPlanejadoModal from "@/components/planejamento/ItemPlanejadoModal";
 import DetalheMesPlanejamento, { nomeMesExtenso } from "@/components/planejamento/DetalheMesPlanejamento";
 import {
@@ -27,12 +28,13 @@ import { hojeBrt } from "@/utils/aplicacaoSimulacao";
 import { rotuloMes, type AcompanhamentoOrcamento, type ItemPlanejado, type ResultadoPlanejamento, type SimulacaoCompra } from "@/utils/planejamento";
 import { cn } from "@/lib/utils";
 
-type Aba = "projecao" | "orcamento";
+type Aba = "projecao" | "orcamento" | "realizado";
 const ABAS = [
   { id: "projecao", rotulo: "Projeção", icone: CalendarRange },
   { id: "orcamento", rotulo: "Orçamento", icone: Target },
+  { id: "realizado", rotulo: "Realizado", icone: History },
 ] as const;
-const abaDoParametro = (p: string | null): Aba => (p === "orcamento" ? "orcamento" : "projecao");
+const abaDoParametro = (p: string | null): Aba => (p === "orcamento" || p === "realizado" ? p : "projecao");
 
 /**
  * Planejamento dos próximos 12 meses: entradas, saídas e saldo projetado, a partir do
@@ -157,7 +159,7 @@ function PlanejamentoConteudo() {
     setAba(nova);
     // Mantém a aba no endereço sem navegar (voltar e recarregar abrem na mesma aba)
     const url = new URL(window.location.href);
-    if (nova === "orcamento") url.searchParams.set("aba", "orcamento");
+    if (nova !== "projecao") url.searchParams.set("aba", nova);
     else url.searchParams.delete("aba");
     window.history.replaceState(null, "", url.toString());
   }
@@ -206,11 +208,11 @@ function PlanejamentoConteudo() {
             <Button className="bg-blue-700 text-white hover:bg-blue-800" onClick={() => setModal({ aberto: true, item: null, mes: selecionado.mes })}>
               <Plus className="h-4 w-4" />Novo item planejado
             </Button>
-          ) : (
+          ) : aba === "orcamento" ? (
             <Button className="bg-blue-700 text-white hover:bg-blue-800" onClick={() => setModalOrcamento({ aberto: true, inicial: null })}>
               <Plus className="h-4 w-4" />Novo orçamento
             </Button>
-          )
+          ) : undefined
         }
       />
 
@@ -244,7 +246,11 @@ function PlanejamentoConteudo() {
 
       <AbasSecao abas={ABAS} ativa={aba} onChange={trocarAba} ariaLabel="Seções do planejamento" />
 
-      {aba === "orcamento" ? (
+      {aba === "realizado" ? (
+        <div key="realizado" className="animate-conteudo-in">
+          <RealizadoAba historico={data.historico} />
+        </div>
+      ) : aba === "orcamento" ? (
         <div key="orcamento" className="animate-conteudo-in">
           <OrcamentoAba
             orcamentos={data.orcamentos}
