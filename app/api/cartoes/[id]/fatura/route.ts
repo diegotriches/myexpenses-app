@@ -1,6 +1,7 @@
 // app/api/cartoes/[id]/fatura/route.ts
 import { comprasTotalmenteEstornadas } from "@/lib/estornoTransacao";
 import { calcularLimiteDisponivel } from "@/lib/limiteCartao";
+import { totaisDosParcelamentos } from "@/lib/totaisParcelamento";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { transacoes, faturas, contas, cartoes, notificacoes, adiantamentosFatura } from "@/db/schema";
@@ -128,7 +129,10 @@ export async function GET(
     else if (hoje > dataVencimento) status = "ATRASADA";
     else                            status = "EM_ABERTO";
 
-    const estornadas = await comprasTotalmenteEstornadas(db, userId, transacoesDoMes);
+    const [estornadas, totalPorParcelamento] = await Promise.all([
+      comprasTotalmenteEstornadas(db, userId, transacoesDoMes),
+      totaisDosParcelamentos(userId, transacoesDoMes),
+    ]);
 
     return NextResponse.json({
       fatura: faturaAtual ? {
@@ -156,7 +160,18 @@ export async function GET(
         fim:       isoDoDia(ano, mes, diaFim - 1),
         descricao: `${inicio.toLocaleDateString("pt-BR", { timeZone: "UTC" })} - ${dataUtc(ano, mes, diaFim - 1).toLocaleDateString("pt-BR", { timeZone: "UTC" })}`,
       },
-      transacoes:      transacoesDoMes.map(t => ({ ...t, valor: Number(t.valor), totalmenteEstornada: estornadas.has(t.id) })),
+      // Mesmos campos da listagem de movimentações, para o painel de detalhes
+      transacoes:      transacoesDoMes.map(t => {
+        const parcelamento = t.parcelamentoId ? totalPorParcelamento.get(t.parcelamentoId) : undefined;
+        return {
+          ...t,
+          valor:               Number(t.valor),
+          totalmenteEstornada: estornadas.has(t.id),
+          emFaturaPaga:        !!faturaAtual?.paga,
+          totalParcelamento:   parcelamento?.total ?? null,
+          parcelasAntecipadas: parcelamento?.parcelasAntecipadas ?? 0,
+        };
+      }),
       porCategoria,
       totalTransacoes: totalCalculado,
     });

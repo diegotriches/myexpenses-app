@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST as criarTransacao } from "@/app/api/transacoes/route";
 import { DELETE as excluirTransacao } from "@/app/api/transacoes/[id]/route";
 import { POST as estornarCompra } from "@/app/api/transacoes/[id]/estornar/route";
-import { DELETE as estornarPagamento, POST as pagarFatura } from "@/app/api/cartoes/[id]/fatura/route";
+import { DELETE as estornarPagamento, GET as verFatura, POST as pagarFatura } from "@/app/api/cartoes/[id]/fatura/route";
 import {
   apagarCenario, chamar, compraNoCredito, criarCenario, diaDaqui, extratoDaConta, fatura, faturaDoDia, saldo, transacoesDoUsuario,
   type Cenario,
@@ -133,5 +133,27 @@ describe("cancelar compra parcelada com parcela paga (pendência 30)", () => {
     const fim = await transacoesDoUsuario(c.userId);
     expect(fim.map((t) => t.id)).toEqual([primeira.id]);
     expect(await fatura(c.cartaoId, f1.mes, f1.ano)).toMatchObject({ paga: true, total: "100.00" });
+  });
+});
+
+describe("linhas da fatura com os dados dos detalhes", () => {
+  let c: Cenario;
+  beforeAll(async () => { c = await criarCenario(); });
+  afterAll(async () => { await apagarCenario(c); });
+
+  it("cada parcela traz o total da compra e se a fatura está paga", async () => {
+    await criar(compraNoCredito(c, "Cadeira (teste)", 300, 3));
+    const { mes, ano } = faturaDoDia(diaDaqui(0), c.diaFechamento);
+    const ver = () => chamar(verFatura, { metodo: "GET", caminho: `/api/cartoes/${c.cartaoId}/fatura?ano=${ano}&mes=${mes}`, params: { id: String(c.cartaoId) } });
+    type Linha = { totalParcelamento: number | null; parcelasAntecipadas: number; emFaturaPaga: boolean; parcelaAtual: number };
+
+    const antes = await ver();
+    expect(antes.status).toBe(200);
+    const [linha] = antes.corpo.transacoes as Linha[];
+    expect(linha).toMatchObject({ parcelaAtual: 1, totalParcelamento: 300, parcelasAntecipadas: 0, emFaturaPaga: false });
+
+    expect((await pagar(c, mes, ano)).status).toBe(200);
+    const [depois] = (await ver()).corpo.transacoes as Linha[];
+    expect(depois.emFaturaPaga).toBe(true);
   });
 });

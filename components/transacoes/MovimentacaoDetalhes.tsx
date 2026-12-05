@@ -29,8 +29,13 @@ interface Props {
   rotuloPagamento: string | null;
   nomeContaOuCartao: string | null;
   bloqueada: boolean;
-  onEditar: () => void;
-  onExcluir: () => void;
+  /** Sem os dois, o painel só informa (a fatura do cartão deixa as ações na própria linha) */
+  onEditar?: () => void;
+  onExcluir?: () => void;
+  /** Texto do estorno cuja compra não está na lista carregada */
+  origemForaDaLista?: string;
+  /** Colunas da grade; o padrão serve à tabela larga de Movimentações */
+  classeGrade?: string;
 }
 
 function Item({ rotulo, children, largo = false }: { rotulo: string; children: ReactNode; largo?: boolean }) {
@@ -52,6 +57,8 @@ export default function MovimentacaoDetalhes({
   bloqueada,
   onEditar,
   onExcluir,
+  origemForaDaLista = "Compra de outro mês",
+  classeGrade = "grid-cols-2 lg:grid-cols-4",
 }: Props) {
   const fmt = useMoeda();
 
@@ -78,7 +85,7 @@ export default function MovimentacaoDetalhes({
 
   return (
     <div className="space-y-4">
-      <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3">
+      <dl className={`grid ${classeGrade} gap-x-6 gap-y-3`}>
         <Item rotulo="Descrição" largo>{mov.descricao || "(Sem descrição)"}</Item>
         <Item rotulo="Data">{formatarDataParaExibicao(mov.data)}</Item>
         <Item rotulo={parcelas ? "Valor da parcela" : "Valor"}>{fmt(mov.valor)}</Item>
@@ -121,7 +128,7 @@ export default function MovimentacaoDetalhes({
           <Item rotulo="Estorno de" largo>
             {origem
               ? `${origem.descricao || "(Sem descrição)"} · ${formatarDataParaExibicao(origem.data)} · ${fmt(origem.valor)}`
-              : "Compra de outro mês"}
+              : origemForaDaLista}
           </Item>
         )}
 
@@ -135,6 +142,7 @@ export default function MovimentacaoDetalhes({
         {alterada && mov.updatedAt && <Item rotulo="Alterada em">{formatarDataHoraBrt(mov.updatedAt)}</Item>}
       </dl>
 
+      {(onEditar || onExcluir || bloqueada) && (
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
         {bloqueada ? (
           <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
@@ -142,7 +150,7 @@ export default function MovimentacaoDetalhes({
           </p>
         ) : <span />}
         <div className="flex gap-2 sm:justify-end">
-          {!isEstorno && (
+          {!isEstorno && onEditar && (
             <Button
               variant="outline" size="sm" onClick={onEditar} disabled={bloqueada}
               className="flex-1 sm:flex-none dark:bg-gray-800 dark:border-gray-700 dark:hover:bg-gray-700"
@@ -150,14 +158,17 @@ export default function MovimentacaoDetalhes({
               <Edit className="w-4 h-4 mr-1.5" />Editar
             </Button>
           )}
+          {onExcluir && (
           <Button
             variant="outline" size="sm" onClick={onExcluir} disabled={bloqueada}
             className="flex-1 sm:flex-none text-red-600 hover:text-red-700 dark:text-red-400 dark:bg-gray-800 dark:border-gray-700 dark:hover:bg-gray-700"
           >
             <Trash2 className="w-4 h-4 mr-1.5" />Excluir
           </Button>
+          )}
         </div>
       </div>
+      )}
     </div>
   );
 }

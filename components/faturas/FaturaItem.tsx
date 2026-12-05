@@ -3,7 +3,10 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CreditCard, Calendar, Tag, TrendingDown, Undo2, Trash2, Pencil } from "lucide-react";
-import { TransacaoFatura } from "@/types/cartao";
+import type { KeyboardEvent, MouseEvent } from "react";
+import type { Cartao, TransacaoFatura } from "@/types/cartao";
+import MovimentacaoDetalhes from "@/components/transacoes/MovimentacaoDetalhes";
+import { useEstabelecimentos } from "@/hooks/useEstabelecimentos";
 import { formatarDataCurta } from "@/utils/dateUtils";
 import { iconOptions } from "@/utils/iconOptions";
 import { useCategorias } from "@/hooks/useCategorias";
@@ -11,6 +14,12 @@ import { useMoeda } from "@/hooks/useMoeda";
 
 interface Props {
   transacao: TransacaoFatura;
+  /** Clicar no item abre os detalhes logo abaixo, como em Movimentações (um aberto por vez) */
+  aberta?: boolean;
+  onAlternar?: () => void;
+  /** Para os detalhes: o cartão da fatura e as linhas dela (ligam estorno e compra) */
+  cartao?: Cartao | null;
+  movimentacoes?: TransacaoFatura[];
   onEditar?: () => void;
   /** Motivo de a edição estar travada (antecipação pendente): o botão fica apagado, mostra o motivo ao passar o mouse e, no clique, o aviso explica */
   motivoEdicaoBloqueada?: string;
@@ -18,8 +27,14 @@ interface Props {
   onExcluirEstorno?: () => void;
 }
 
-export default function FaturaItem({ transacao, onEditar, motivoEdicaoBloqueada, onEstornar, onExcluirEstorno }: Props) {
+const pararPropagacao = (e: MouseEvent | KeyboardEvent) => e.stopPropagation();
+
+export default function FaturaItem({
+  transacao, aberta = false, onAlternar, cartao = null, movimentacoes = [],
+  onEditar, motivoEdicaoBloqueada, onEstornar, onExcluirEstorno,
+}: Props) {
   const { data: categorias = [] } = useCategorias();
+  const { data: estabelecimentos = [] } = useEstabelecimentos();
 
   const fmt = useMoeda();
 
@@ -48,8 +63,30 @@ export default function FaturaItem({ transacao, onEditar, motivoEdicaoBloqueada,
     }
   })();
 
+  const estabelecimento = transacao.estabelecimentoId
+    ? estabelecimentos.find((e) => e.id === transacao.estabelecimentoId) ?? null
+    : null;
+
+  const alternarPorTeclado = (e: KeyboardEvent) => {
+    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    onAlternar?.();
+  };
+  const propsClicavel = onAlternar
+    ? { onClick: onAlternar, onKeyDown: alternarPorTeclado, tabIndex: 0, "aria-expanded": aberta }
+    : {};
+
   return (
-    <div className="group p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:shadow-md hover:border-gray-300 dark:hover:border-gray-600 transition-all duration-200">
+    <div
+      {...propsClicavel}
+      className={`group p-4 rounded-lg border bg-white dark:bg-gray-800 hover:shadow-md transition-all duration-200 ${
+        onAlternar ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" : ""
+      } ${
+        aberta
+          ? "border-blue-300 dark:border-blue-800"
+          : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+      }`}
+    >
       <div className="flex items-start justify-between gap-4">
 
         {/* LEFT */}
@@ -95,7 +132,7 @@ export default function FaturaItem({ transacao, onEditar, motivoEdicaoBloqueada,
         </div>
 
         {/* RIGHT */}
-        <div className="flex flex-col items-end gap-1 flex-shrink-0">
+        <div className="flex flex-col items-end gap-1 flex-shrink-0" onClick={pararPropagacao} onKeyDown={pararPropagacao}>
           <div className="flex items-center gap-1">
             {!isEstorno && <TrendingDown size={15} className="text-red-500 dark:text-red-400" />}
             <span className={`font-bold text-base ${isEstorno ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
@@ -137,13 +174,29 @@ export default function FaturaItem({ transacao, onEditar, motivoEdicaoBloqueada,
         </div>
       </div>
 
-      {/* Rodapé parcelamento */}
-      {isParcelado && (
+      {/* Rodapé parcelamento (com os detalhes abertos, a linha Parcelamento já diz isso) */}
+      {isParcelado && !aberta && (
         <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
           <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
             <span>Parcela {transacao.parcelaAtual} de {transacao.parcelas}</span>
             <span className="font-semibold">{fmt(valorParcela)} / parcela</span>
           </div>
+        </div>
+      )}
+
+      {aberta && onAlternar && (
+        <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 cursor-auto" onClick={pararPropagacao} onKeyDown={pararPropagacao}>
+          <MovimentacaoDetalhes
+            mov={transacao}
+            cartao={cartao}
+            estabelecimento={estabelecimento}
+            movimentacoes={movimentacoes}
+            rotuloPagamento="Cartão"
+            nomeContaOuCartao={cartao?.nome ?? null}
+            bloqueada={!!motivoEdicaoBloqueada}
+            origemForaDaLista="Compra de outra fatura"
+            classeGrade="grid-cols-2 sm:grid-cols-3"
+          />
         </div>
       )}
     </div>

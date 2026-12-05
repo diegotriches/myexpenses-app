@@ -124,6 +124,8 @@ export default function FaturaPage() {
 
   const [modalPagar, setModalPagar] = useState(false);
   const [compraEstorno, setCompraEstorno] = useState<TransacaoFatura | null>(null);
+  // Item com os detalhes abertos (um por vez, como em Movimentações)
+  const [abertaId, setAbertaId] = useState<string | null>(null);
   const excluirTransacao = useExcluirTransacao();
   const [modalAdiantamento, setModalAdiantamento] = useState(false);
   const [modalCancelarPgto, setModalCancelarPgto] = useState(false);
@@ -315,6 +317,8 @@ export default function FaturaPage() {
       });
     }
   }
+
+  const cartaoCompleto = cartoes.find((c) => c.id === Number(id)) ?? null;
 
   const MOTIVO_ANTECIPACAO = "Faz parte de uma antecipação pendente: desfaça a antecipação para editar";
 
@@ -651,6 +655,10 @@ export default function FaturaPage() {
                 <FaturaItem
                   key={t.id}
                   transacao={t}
+                  aberta={abertaId === t.id}
+                  onAlternar={() => setAbertaId((atual) => (atual === t.id ? null : t.id))}
+                  cartao={cartaoCompleto}
+                  movimentacoes={dadosTransacoes}
                   onEditar={() => editar(t)}
                   motivoEdicaoBloqueada={isBloqueada(t) ? MOTIVO_ANTECIPACAO : undefined}
                   onEstornar={t.totalmenteEstornada ? undefined : () => setCompraEstorno(t)}
