@@ -35,6 +35,11 @@ import { useContas } from "@/hooks/useContas";
 import FaturaItem from "@/components/faturas/FaturaItem";
 import EstornoModal from "@/components/faturas/EstornoModal";
 import { useExcluirTransacao } from "@/hooks/useTransacoes";
+import { useCartoes } from "@/hooks/useCartoes";
+import { useToast } from "@/hooks/use-toast";
+import { useEdicaoMovimentacao } from "@/components/transacoes/useEdicaoMovimentacao";
+import { calcularFaturaDaTransacao } from "@/utils/faturaUtils";
+import type { Transacao, UpdateTransacaoDTO } from "@/types/transacao";
 import type { TransacaoFatura } from "@/types/cartao";
 import PagarFaturaModal from "@/components/faturas/PagarFaturaModal";
 import AdiantamentoFaturaModal from "@/components/faturas/AdiantamentoFaturaModal";
@@ -280,6 +285,38 @@ export default function FaturaPage() {
   };
 
   const fmt = useMoeda();
+
+  // Editar na própria fatura, com o mesmo formulário e as mesmas travas de Movimentações
+  const { toast } = useToast();
+  const { data: cartoes = [] } = useCartoes();
+  const { editar, isBloqueada, modais: modaisEdicao } = useEdicaoMovimentacao({ aoSalvarEdicao: avisarSeSaiuDaFatura });
+
+  // A compra que muda de forma de pagamento, de cartão ou de data pode sair desta fatura:
+  // avisa para onde foi, para ela não sumir da lista sem explicação
+  function avisarSeSaiuDaFatura(original: Transacao, dados: UpdateTransacaoDTO) {
+    const descricao = original.descricao || "A movimentação";
+    if (dados.formaPagamento && dados.formaPagamento !== "cartao") {
+      const forma = { dinheiro: "dinheiro", pix: "PIX", transferencia: "transferência" }[dados.formaPagamento];
+      toast({ title: "Saiu desta fatura", description: `${descricao} agora é paga com ${forma}.` });
+      return;
+    }
+    if (dados.cartaoId != null && Number(dados.cartaoId) !== Number(id)) {
+      const outro = cartoes.find((c) => c.id === Number(dados.cartaoId));
+      toast({ title: "Saiu desta fatura", description: `${descricao} foi para o cartão ${outro?.nome ?? "escolhido"}.` });
+      return;
+    }
+    // Parcelada edita todas as parcelas e cada uma mantém a própria data
+    if (dados.modoEdicao === "todas_parcelas" || !dados.data || !cartao?.diaFechamento) return;
+    const destino = calcularFaturaDaTransacao(dados.data, cartao.diaFechamento);
+    if (destino.mes !== mesFinal + 1 || destino.ano !== anoFinal) {
+      toast({
+        title: "Saiu desta fatura",
+        description: `${descricao} foi para a fatura de ${mesesAbreviados[destino.mes - 1].toLowerCase()}/${destino.ano}.`,
+      });
+    }
+  }
+
+  const MOTIVO_ANTECIPACAO = "Faz parte de uma antecipação pendente: desfaça a antecipação para editar";
 
   if (!id) {
     return (
@@ -614,6 +651,8 @@ export default function FaturaPage() {
                 <FaturaItem
                   key={t.id}
                   transacao={t}
+                  onEditar={() => editar(t)}
+                  motivoEdicaoBloqueada={isBloqueada(t) ? MOTIVO_ANTECIPACAO : undefined}
                   onEstornar={t.totalmenteEstornada ? undefined : () => setCompraEstorno(t)}
                   onExcluirEstorno={dadosFatura?.paga ? undefined : () => excluirTransacao.mutate({ id: t.id })}
                 />
@@ -623,6 +662,8 @@ export default function FaturaPage() {
         </CardContent>
       </Card>
       </div>
+
+      {modaisEdicao}
 
       {compraEstorno && <EstornoModal key={compraEstorno.id} compra={compraEstorno} onClose={() => setCompraEstorno(null)} />}
 

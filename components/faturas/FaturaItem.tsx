@@ -2,7 +2,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CreditCard, Calendar, Tag, TrendingDown, Undo2, Trash2 } from "lucide-react";
+import { CreditCard, Calendar, Tag, TrendingDown, Undo2, Trash2, Pencil } from "lucide-react";
 import { TransacaoFatura } from "@/types/cartao";
 import { formatarDataCurta } from "@/utils/dateUtils";
 import { iconOptions } from "@/utils/iconOptions";
@@ -11,11 +11,14 @@ import { useMoeda } from "@/hooks/useMoeda";
 
 interface Props {
   transacao: TransacaoFatura;
+  onEditar?: () => void;
+  /** Motivo de a edição estar travada (antecipação pendente): o botão fica apagado, mostra o motivo ao passar o mouse e, no clique, o aviso explica */
+  motivoEdicaoBloqueada?: string;
   onEstornar?: () => void;
   onExcluirEstorno?: () => void;
 }
 
-export default function FaturaItem({ transacao, onEstornar, onExcluirEstorno }: Props) {
+export default function FaturaItem({ transacao, onEditar, motivoEdicaoBloqueada, onEstornar, onExcluirEstorno }: Props) {
   const { data: categorias = [] } = useCategorias();
 
   const fmt = useMoeda();
@@ -99,12 +102,28 @@ export default function FaturaItem({ transacao, onEstornar, onExcluirEstorno }: 
               {isEstorno ? "− " : ""}{fmt(valorParcela)}
             </span>
           </div>
-          {isEstorno && <Badge variant="outline" className="text-[10px] bg-green-50 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-300 dark:border-green-800">Estorno</Badge>}
-          {!isEstorno && onEstornar && (
-            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onEstornar}>
-              <Undo2 size={13} className="mr-1" />Estornar
-            </Button>
+          {/* No celular, só os ícones: com o texto, a descrição ficava reduzida a poucas letras */}
+          {(!isEstorno && (onEditar || onEstornar)) && (
+            <div className="flex items-center gap-1">
+              {onEditar && (
+                <Button
+                  type="button" size="sm" variant="ghost"
+                  className={`h-7 px-2 text-xs ${motivoEdicaoBloqueada ? "text-gray-400 dark:text-gray-500" : ""}`}
+                  onClick={onEditar}
+                  title={motivoEdicaoBloqueada ?? "Editar"}
+                  aria-label="Editar"
+                >
+                  <Pencil size={13} className="sm:mr-1" /><span className="hidden sm:inline">Editar</span>
+                </Button>
+              )}
+              {onEstornar && (
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onEstornar} title="Estornar" aria-label="Estornar">
+                  <Undo2 size={13} className="sm:mr-1" /><span className="hidden sm:inline">Estornar</span>
+                </Button>
+              )}
+            </div>
           )}
+          {isEstorno && <Badge variant="outline" className="text-[10px] bg-green-50 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-300 dark:border-green-800">Estorno</Badge>}
           {isEstorno && onExcluirEstorno && (
             <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-red-600 dark:text-red-400" onClick={onExcluirEstorno}>
               <Trash2 size={13} className="mr-1" />Excluir

@@ -2,6 +2,8 @@
 // TIPOS: Cartão de Crédito/Débito
 // ========================================
 
+import type { Transacao } from "./transacao";
+
 /**
  * Interface principal de Cartão
  */
@@ -71,18 +73,11 @@ export interface UpdateCartaoDTO {
 }
 
 /**
- * Transação vinculada à fatura
+ * Transação vinculada à fatura: a linha completa da tabela (a rota da fatura devolve todas
+ * as colunas), com o valor já em número. Serve também para abrir a edição na fatura.
  */
-export interface TransacaoFatura {
-  id: string;
-  data: string | Date;
-  descricao: string;
+export interface TransacaoFatura extends Transacao {
   valor: number;
-  categoria: string;
-  tipo?: string;
-  totalmenteEstornada?: boolean;
-  parcelas?: number;
-  parcelaAtual?: number;
 }
 
 // ========================================

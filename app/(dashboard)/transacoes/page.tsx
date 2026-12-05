@@ -8,33 +8,19 @@ import { MdAdd } from "react-icons/md";
 import { BsArrowLeftRight, BsBank } from "react-icons/bs";
 import { AlertCircle, Repeat, List, Layers } from "lucide-react";
 
-import FormMovimentacaoModal from "@/components/transacoes/FormMovimentacaoModal";
 import MovimentacaoTabela from "@/components/transacoes/MovimentacaoTabela";
-import ConfirmarEdicaoModal from "@/components/transacoes/ConfirmarEdicaoModal";
 import ConfirmarExclusaoModal from "@/components/transacoes/ConfirmarExclusaoModal";
-import FaturaFechadaModal from "@/components/transacoes/FaturaFechadaModal";
+import { useEdicaoMovimentacao } from "@/components/transacoes/useEdicaoMovimentacao";
 import FiltrosMovimentacoes, { FiltrosState } from "@/components/transacoes/FiltrosMovimentacoes";
 import { contarPorTipo, passaFiltroTipo } from "@/utils/filtroMovimentacao";
 import RecorrenciasTab from "@/components/transacoes/RecorrenciasTab";
 import ParcelasTab from "@/components/transacoes/ParcelasTab";
 
-import {
-  useTransacoes,
-  useCriarTransacao,
-  useAtualizarTransacao,
-  useExcluirTransacao,
-} from "@/hooks/useTransacoes";
-import { useCriarRecorrencia } from "@/hooks/useRecorrencias";
-// ✅ NOVO
-import { useTodasAntecipacoes } from "@/hooks/useParcelamentos";
+import { useTransacoes, useExcluirTransacao } from "@/hooks/useTransacoes";
 import { useToast } from "@/hooks/use-toast";
 import { useCartoes } from "@/hooks/useCartoes";
 import { useContas } from "@/hooks/useContas";
-import { Transacao, ModoEdicao } from "@/types/transacao";
-import { calcularFaturaDaTransacao } from "@/utils/faturaUtils";
-import { useFaturas } from "@/hooks/useFaturas";
-import { ehAtualizacaoTransacao, type DadosSalvarTransacao } from "@/types/transacao";
-import type { CreateRecorrenciaDTO } from "@/types/recorrencia";
+import type { Transacao, ModoEdicao } from "@/types/transacao";
 import { PageHeader } from "@/components/common/PageHeader";
 import { AbasSecao } from "@/components/common/AbasSecao";
 
@@ -45,24 +31,12 @@ export default function TransacoesPage() {
   const { data: transacoes = [], isLoading: loadingTransacoes } = useTransacoes();
   const { data: cartoes    = [], isLoading: loadingCartoes    } = useCartoes();
   const { data: contas     = [], isLoading: loadingContas     } = useContas();
-  const { buscarFatura }                                        = useFaturas();
 
-  const criarTransacao     = useCriarTransacao();
-  const atualizarTransacao = useAtualizarTransacao();
-  const excluirTransacao   = useExcluirTransacao();
-  const criarRecorrencia   = useCriarRecorrencia();
+  const excluirTransacao = useExcluirTransacao();
+  const { editar: editarItem, abrirNovo: abrirFormulario, isBloqueada, criando, modais } = useEdicaoMovimentacao();
 
-  // ✅ NOVO: usado pra calcular quais transações estão bloqueadas (fazem
-  // parte de uma antecipação pendente — fatura ainda não paga)
-  const { data: todasAntecipacoes = [] } = useTodasAntecipacoes();
-
-  const [openModal,          setOpenModal]          = useState(false);
-  const [editando,           setEditando]           = useState<Transacao | null>(null);
-  const [modalEdicao,        setModalEdicao]        = useState(false);
-  const [tipoEdicao,         setTipoEdicao]         = useState<ModoEdicao>("unica");
-  const [modalExcluir,       setModalExcluir]       = useState(false);
-  const [itemExcluir,        setItemExcluir]        = useState<Transacao | null>(null);
-  const [modalFaturaFechada, setModalFaturaFechada] = useState(false);
+  const [modalExcluir, setModalExcluir] = useState(false);
+  const [itemExcluir,  setItemExcluir]  = useState<Transacao | null>(null);
 
   const [abaMov, setAbaMov] = useState<"movimentacoes" | "parcelas" | "recorrencias">("movimentacoes");
   const [filtros, setFiltros] = useState<FiltrosState>({
@@ -76,26 +50,6 @@ export default function TransacoesPage() {
   });
 
   const temContasAtivas = useMemo(() => contas.some((c) => c.ativo), [contas]);
-
-  // ✅ NOVO: conjuntos de parcelamentoId e transacaoSinteticaId bloqueados
-  // por antecipação pendente — mesma lógica já usada na aba Parcelas, só
-  // que aqui aplicada à tabela de Movimentações. Como os dois lugares
-  // consultam a mesma query (useTodasAntecipacoes), ficam sempre
-  // sincronizados automaticamente via cache do React Query.
-  const parcelamentosBloqueados = useMemo(
-    () => new Set(todasAntecipacoes.filter((a) => a.podeDesfazer).map((a) => a.parcelamentoId)),
-    [todasAntecipacoes]
-  );
-  const transacoesSinteticasBloqueadas = useMemo(
-    () => new Set(todasAntecipacoes.filter((a) => a.podeDesfazer).map((a) => a.transacaoSinteticaId)),
-    [todasAntecipacoes]
-  );
-
-  function isBloqueada(mov: Transacao): boolean {
-    if (mov.parcelamentoId && parcelamentosBloqueados.has(mov.parcelamentoId)) return true;
-    if (transacoesSinteticasBloqueadas.has(mov.id)) return true;
-    return false;
-  }
 
   // Todos os filtros menos o tipo: base da contagem do seletor Todas / Receitas / Despesas
   const filtradasSemTipo = useMemo(() => {
@@ -140,49 +94,13 @@ export default function TransacoesPage() {
     [transacoes]
   );
 
-  async function faturaParcelaEstaBloqueada(mov: Transacao): Promise<boolean> {
-    if (!mov.parcelamentoId || !mov.cartaoId || mov.formaPagamento !== "cartao") return false;
-    const cartao = cartoes.find((c) => c.id === mov.cartaoId);
-    if (!cartao || cartao.tipo !== "credito") return false;
-    const diaFechamento = cartao.diaFechamento || 1;
-    const { mes, ano }  = calcularFaturaDaTransacao(new Date(mov.data), diaFechamento);
-    // Só fatura PAGA bloqueia; fechada e não paga pode ser ajustada
-    try {
-      const faturaData = await buscarFatura(mov.cartaoId, ano, mes);
-      return faturaData?.fatura?.paga === true;
-    } catch { return false; }
-  }
-
   function abrirNovo() {
     if (!temContasAtivas) return;
-    setEditando(null);
-    setTipoEdicao("unica");
-    setOpenModal(true);
-  }
-
-  async function editarItem(mov: Transacao) {
-    // ✅ NOVO: trava extra além da UI desabilitada — se por algum motivo o
-    // clique chegar aqui mesmo assim, barra e explica o motivo
-    if (isBloqueada(mov)) {
-      toast({
-        title: "Não é possível editar",
-        description: "Esta transação faz parte de uma antecipação pendente. Desfaça a antecipação na aba Parcelas primeiro.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (await faturaParcelaEstaBloqueada(mov)) { setModalFaturaFechada(true); return; }
-    const isParcelada  = !!mov.parcelamentoId;
-    const isRecorrente = !!mov.recorrenciaId;
-    setEditando(mov);
-    if (isParcelada) { setTipoEdicao("todas_parcelas"); setOpenModal(true); }
-    else if (isRecorrente) { setModalEdicao(true); }
-    else { setTipoEdicao("unica"); setOpenModal(true); }
+    abrirFormulario();
   }
 
   function confirmarExclusao(mov: Transacao) {
-    // ✅ NOVO: mesma trava, aplicada à exclusão
+    // Antecipação pendente também trava a exclusão
     if (isBloqueada(mov)) {
       toast({
         title: "Não é possível excluir",
@@ -203,39 +121,6 @@ export default function TransacoesPage() {
       setItemExcluir(null);
     } catch (error) {
       console.error("Erro ao excluir:", error);
-    }
-  }
-
-  async function handleSalvar(dados: DadosSalvarTransacao) {
-    try {
-      if (editando) {
-        if (!ehAtualizacaoTransacao(dados)) throw new Error("Dados de edição inválidos");
-        await atualizarTransacao.mutateAsync({
-          id: editando.id,
-          dados: { ...dados, modoEdicao: tipoEdicao },
-        });
-      } else {
-        if (ehAtualizacaoTransacao(dados)) throw new Error("Dados de criação inválidos");
-        await criarTransacao.mutateAsync(dados);
-      }
-      setOpenModal(false);
-      setEditando(null);
-      setTipoEdicao("unica");
-    } catch (error) {
-      console.error("Erro ao salvar transação:", error);
-      throw error;
-    }
-  }
-
-  async function handleSalvarRecorrencia(dados: CreateRecorrenciaDTO) {
-    try {
-      await criarRecorrencia.mutateAsync(dados);
-      setOpenModal(false);
-      setEditando(null);
-      setTipoEdicao("unica");
-    } catch (error) {
-      console.error("Erro ao salvar recorrência:", error);
-      throw error;
     }
   }
 
@@ -285,7 +170,7 @@ export default function TransacoesPage() {
       {temContasAtivas && (
         <Button
           onClick={abrirNovo}
-          disabled={criarTransacao.isPending}
+          disabled={criando}
           className="md:hidden fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg bg-blue-700 text-white hover:bg-blue-900 z-50"
           size="icon"
         >
@@ -320,11 +205,11 @@ export default function TransacoesPage() {
               acoes={
                 <Button
                   onClick={abrirNovo}
-                  disabled={criarTransacao.isPending}
+                  disabled={criando}
                   className="hidden md:flex items-center gap-2 bg-blue-700 hover:bg-blue-900 text-white disabled:opacity-50"
                 >
                   <MdAdd className="text-xl" />
-                  {criarTransacao.isPending ? "Criando..." : "Nova Movimentação"}
+                  {criando ? "Criando..." : "Nova Movimentação"}
                 </Button>
               }
             />
@@ -352,18 +237,7 @@ export default function TransacoesPage() {
       )}
 
       {/* Modais */}
-      <FormMovimentacaoModal
-        open={openModal}
-        onOpenChange={(open: boolean) => {
-          setOpenModal(open);
-          if (!open) { setEditando(null); setTipoEdicao("unica"); }
-        }}
-        transacaoEdicao={editando}
-        modoEdicao={tipoEdicao}
-        salvar={handleSalvar}
-        salvarRecorrencia={handleSalvarRecorrencia}
-        loading={criarTransacao.isPending || atualizarTransacao.isPending || criarRecorrencia.isPending}
-      />
+      {modais}
 
       <ConfirmarExclusaoModal
         open={modalExcluir}
@@ -371,22 +245,6 @@ export default function TransacoesPage() {
         transacao={itemExcluir}
         onConfirmar={handleExcluir}
         loading={excluirTransacao.isPending}
-      />
-
-      <ConfirmarEdicaoModal
-        open={modalEdicao}
-        onClose={() => setModalEdicao(false)}
-        transacao={editando}
-        onConfirmar={(tipo: ModoEdicao) => {
-          setTipoEdicao(tipo);
-          setModalEdicao(false);
-          setOpenModal(true);
-        }}
-      />
-
-      <FaturaFechadaModal
-        open={modalFaturaFechada}
-        onClose={() => setModalFaturaFechada(false)}
       />
     </div>
   );
