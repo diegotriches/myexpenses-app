@@ -23,6 +23,14 @@ export const esquemaNovoItem = z.object({
 
 export const esquemaEditarItem = z.object(camposItem);
 
+/** Vários meses de uma vez, com valor próprio (simulação salva no planejamento: uma linha por parcela) */
+export const esquemaItensEmLote = z.object({
+  descricao: camposItem.descricao,
+  tipo: camposItem.tipo,
+  categoria: camposItem.categoria,
+  parcelas: z.array(z.object({ mes: camposItem.mes, valor: camposItem.valor })).min(1).max(48, "Até 48 meses"),
+});
+
 export const esquemaRealizado = z.object({ realizado: z.boolean({ message: "Informe se foi lançado" }) });
 
 /** Orçamento de uma categoria de despesa: teto mensal, o mesmo para todos os meses */
@@ -30,3 +38,14 @@ export const esquemaOrcamento = z.object({
   categoria: z.string({ message: "Escolha a categoria" }).trim().min(1, "Escolha a categoria").max(100),
   valor: z.coerce.number({ message: "Valor inválido" }).positive("Informe um valor maior que zero").max(100_000_000, "Valor alto demais"),
 });
+
+/** Compra simulada na projeção (POST /api/planejamento/simular): nada é gravado */
+export const esquemaSimulacao = z.object({
+  descricao: z.string().trim().max(MAX_DESCRICAO).default(""),
+  valor: z.coerce.number({ message: "Valor inválido" }).positive("Informe um valor maior que zero").max(100_000_000, "Valor alto demais"),
+  parcelas: z.coerce.number().int().min(1, "Mínimo 1 parcela").max(48, "Até 48 parcelas"),
+  data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida (use AAAA-MM-DD)"),
+  forma: z.enum(["credito", "conta"], { message: "Forma de pagamento inválida" }),
+  cartaoId: z.coerce.number().int().positive().nullish().transform((c) => c ?? null),
+  categoria: z.string().trim().max(100).nullish().transform((c) => c || null),
+}).refine((s) => s.forma !== "credito" || s.cartaoId !== null, { message: "Escolha o cartão", path: ["cartaoId"] });

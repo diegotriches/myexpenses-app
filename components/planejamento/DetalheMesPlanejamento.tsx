@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import {
-  CalendarClock, ChevronDown, CreditCard, Edit, MoreVertical, PenLine, Plus, Repeat, Send, Trash2, TrendingDown, TrendingUp, Undo2,
+  CalendarClock, ChevronDown, CreditCard, Edit, FlaskConical, MoreVertical, PenLine, Plus, Repeat, Send, Trash2, TrendingDown, TrendingUp, Undo2,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ const ICONE: Record<OrigemPrevisao, typeof Repeat> = {
   recorrencia: Repeat,
   fatura: CreditCard,
   estimativa: TrendingDown,
+  simulacao: FlaskConical,
 };
 
 const ROTULO_ORIGEM: Record<OrigemPrevisao, string> = {
@@ -36,6 +37,7 @@ const ROTULO_ORIGEM: Record<OrigemPrevisao, string> = {
   recorrencia: "Recorrente",
   fatura: "Fatura",
   estimativa: "Estimativa",
+  simulacao: "Simulação",
 };
 
 export function nomeMesExtenso(mes: string): string {
@@ -89,10 +91,12 @@ export default function DetalheMesPlanejamento({ mes, mesAtual, onPlanejar, onEd
     const Icone = ICONE[l.origem];
     const entrada = l.sentido === "entrada";
     return (
-      <li key={l.id} className={cn("flex items-center gap-3 py-2.5", l.realizado && "opacity-60")}>
+      <li key={l.id} className={cn("flex items-center gap-3 py-2.5", l.realizado && "opacity-60", l.origem === "simulacao" && "-mx-2 rounded-md bg-violet-50/70 px-2 dark:bg-violet-950/20")}>
         <span className={cn(
           "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-          entrada ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400" : "bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400",
+          l.origem === "simulacao"
+            ? "bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
+            : entrada ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400" : "bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400",
         )}>
           <Icone className="h-4 w-4" />
         </span>

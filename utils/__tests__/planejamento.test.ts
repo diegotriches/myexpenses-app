@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, projetarPlanejamento, rotuloMes, situacaoOrcamento, somarMeses,
+  mediaPorCategoria, mesesDoHorizonte, ocorrenciasRecorrencia, parcelasSimuladas, projetarPlanejamento, rotuloMes, situacaoOrcamento, somarMeses,
   type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento,
 } from "@/utils/planejamento";
 
@@ -189,5 +189,32 @@ describe("orçamento por categoria", () => {
     });
     expect(r.mediasTotais).toEqual([{ categoria: "Assinaturas", media: 200, sentido: "saida" }]);
     expect(r.medias).toEqual([{ categoria: "Assinaturas", media: 50, sentido: "saida" }]); // só a variável
+  });
+});
+
+describe("simulação de compra", () => {
+  it("parcelado no crédito: centavos nas primeiras e cada parcela no vencimento da fatura em que cai", () => {
+    // Compra dia 20 com fechamento dia 5: cai na fatura do mês seguinte
+    const p = parcelasSimuladas({ descricao: "TV", valor: 100, parcelas: 3, data: "2026-12-20", forma: "credito", cartaoId: 7, categoria: null }, [credito]);
+    expect(p.map((x) => x.valor)).toEqual([33.34, 33.33, 33.33]);
+    expect(p.map((x) => x.data)).toEqual(["2026-12-20", "2027-01-20", "2027-02-20"]);
+    expect(p.map((x) => x.mes)).toEqual(["2027-01", "2027-02", "2027-03"]);
+  });
+
+  it("na conta, cada parcela no mês da própria data; à vista é uma só", () => {
+    expect(parcelasSimuladas({ descricao: "", valor: 500, parcelas: 1, data: "2027-03-10", forma: "conta", cartaoId: null, categoria: null }, [credito]))
+      .toEqual([{ parcela: 1, data: "2027-03-10", mes: "2027-03", valor: 500 }]);
+  });
+
+  it("entra na projeção por cima de tudo e baixa o saldo dos meses seguintes", () => {
+    const base = projetarPlanejamento({ ...vazio, hoje: HOJE, saldoAtual: 1000 });
+    const r = projetarPlanejamento({
+      ...vazio, hoje: HOJE, saldoAtual: 1000,
+      simulacao: { descricao: "TV", valor: 300, parcelas: 3, data: "2026-12-20", forma: "credito", cartaoId: 7, categoria: null },
+    });
+    expect(r.meses[0].saidas).toBe(0);
+    expect(r.meses[1].linhas[0]).toMatchObject({ origem: "simulacao", descricao: "TV", detalhe: "parcela 1/3 · fatura Nubank", valor: 100 });
+    expect(r.meses[3].saldoFinal).toBe(base.meses[3].saldoFinal - 300);
+    expect(r.meses[11].saldoFinal).toBe(700);
   });
 });

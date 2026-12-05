@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BsCalendar3 } from "react-icons/bs";
-import { AlertTriangle, ArrowDownUp, CalendarRange, Landmark, Plus, Target, TrendingDown, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, CalendarRange, FlaskConical, Landmark, Loader2, Plus, Save, SlidersHorizontal, Target, TrendingDown, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,15 +13,18 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { AbasSecao } from "@/components/common/AbasSecao";
 import OrcamentoAba from "@/components/planejamento/OrcamentoAba";
 import OrcamentoModal from "@/components/planejamento/OrcamentoModal";
+import SimulacaoModal from "@/components/planejamento/SimulacaoModal";
 import ItemPlanejadoModal from "@/components/planejamento/ItemPlanejadoModal";
 import DetalheMesPlanejamento, { nomeMesExtenso } from "@/components/planejamento/DetalheMesPlanejamento";
-import { useExcluirItemPlanejado, useMarcarItemRealizado, usePlanejamento, useRemoverOrcamento } from "@/hooks/usePlanejamento";
+import {
+  useExcluirItemPlanejado, useMarcarItemRealizado, usePlanejamento, useRemoverOrcamento, useSalvarSimulacao, useSimularCompra,
+} from "@/hooks/usePlanejamento";
 import { useCategorias } from "@/hooks/useCategorias";
 import { useMoeda } from "@/hooks/useMoeda";
 import { useNovaMovimentacao } from "@/contexts/NovaMovimentacaoContext";
 import { mensagemDoErro } from "@/services/http";
 import { hojeBrt } from "@/utils/aplicacaoSimulacao";
-import { rotuloMes, type AcompanhamentoOrcamento, type ItemPlanejado } from "@/utils/planejamento";
+import { rotuloMes, type AcompanhamentoOrcamento, type ItemPlanejado, type ResultadoPlanejamento, type SimulacaoCompra } from "@/utils/planejamento";
 import { cn } from "@/lib/utils";
 
 type Aba = "projecao" | "orcamento";
@@ -71,6 +74,12 @@ function PlanejamentoConteudo() {
   const marcarRealizado = useMarcarItemRealizado();
   const excluir = useExcluirItemPlanejado();
 
+  // Compra simulada: a projeção exibida passa a ser a com a compra (nada é gravado)
+  const simular = useSimularCompra();
+  const salvarSimulacao = useSalvarSimulacao();
+  const [simulacao, setSimulacao] = useState<{ dados: SimulacaoCompra; resultado: ResultadoPlanejamento } | null>(null);
+  const [modalSimulacao, setModalSimulacao] = useState(false);
+
   const [mesSelecionado, setMesSelecionado] = useState<string | null>(null);
   const [modal, setModal] = useState<{ aberto: boolean; item: ItemPlanejado | null; mes?: string }>({ aberto: false, item: null });
   const [aExcluir, setAExcluir] = useState<ItemPlanejado | null>(null);
@@ -98,18 +107,51 @@ function PlanejamentoConteudo() {
     );
   }
 
-  const meses = data.meses;
+  // Com simulação, a aba Projeção e os indicadores mostram a projeção com a compra
+  const exibido = simulacao?.resultado ?? data;
+  const meses = exibido.meses;
   const mesAtual = meses[0].mes;
   const selecionado = meses.find((m) => m.mes === mesSelecionado) ?? meses[0];
   const ultimo = meses[meses.length - 1];
   const menor = meses.reduce((min, m) => (m.saldoFinal < min.saldoFinal ? m : min), meses[0]);
   const resultado12 = meses.reduce((s, m) => s + m.resultado, 0);
+  const baseUltimo = data.meses[data.meses.length - 1];
+  const doMesSimulado = (m: (typeof meses)[number]) => m.linhas.filter((l) => l.origem === "simulacao").reduce((s, l) => s + l.valor, 0);
+  const totalSimuladoNoHorizonte = meses.reduce((s, m) => s + doMesSimulado(m), 0);
+  const primeiroNegativo = simulacao ? meses.find((m) => m.saldoFinal < 0) : undefined;
 
   const categoriasDespesa = categorias.filter((c) => c.tipo === "saida" || c.tipo === "ambos").map((c) => c.nome);
   const comOrcamento = new Set(data.orcamentos.map((o) => o.categoria));
   // Sugestões só de categorias de despesa que existem (o histórico pode ter nome de categoria excluída)
   const sugestoesOrcamento = data.mediasTotais.filter((s) => categoriasDespesa.includes(s.categoria));
   const categoriasSemOrcamento = Array.from(new Set(categoriasDespesa)).filter((c) => !comOrcamento.has(c)).sort((a, b) => a.localeCompare(b));
+
+  async function executarSimulacao(dados: SimulacaoCompra) {
+    try {
+      const resultado = await simular.mutateAsync(dados);
+      setSimulacao({ dados, resultado });
+      setModalSimulacao(false);
+    } catch {
+      // O aviso de erro já aparece pelo hook; o formulário fica aberto
+    }
+  }
+
+  async function salvarSimulacaoNoPlanejamento() {
+    if (!simulacao) return;
+    const parcelas = meses.flatMap((m) => m.linhas.filter((l) => l.origem === "simulacao").map((l) => ({ mes: m.mes, valor: l.valor })));
+    if (parcelas.length === 0) return;
+    try {
+      await salvarSimulacao.mutateAsync({
+        descricao: simulacao.dados.descricao || "Compra simulada",
+        tipo: "saida",
+        categoria: simulacao.dados.categoria,
+        parcelas,
+      });
+      setSimulacao(null);
+    } catch {
+      // O aviso de erro já aparece pelo hook
+    }
+  }
 
   function trocarAba(nova: Aba) {
     setAba(nova);
@@ -180,7 +222,7 @@ function PlanejamentoConteudo() {
           icone={Landmark}
           tom="roxo"
           tomValor={ultimo.saldoFinal < 0 ? "negativo" : "neutro"}
-          detalhe="Projetado"
+          detalhe={simulacao ? `Com a compra: ${ultimo.saldoFinal - baseUltimo.saldoFinal >= 0 ? "+" : "−"}${fmt(Math.abs(ultimo.saldoFinal - baseUltimo.saldoFinal))}` : "Projetado"}
         />
         <KpiCard
           titulo="Menor saldo projetado"
@@ -215,6 +257,41 @@ function PlanejamentoConteudo() {
         </div>
       ) : (
       <div key="projecao" className="animate-conteudo-in space-y-6">
+      {simulacao ? (
+        <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 dark:border-violet-900 dark:bg-violet-950/30" role="status">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-violet-900 dark:text-violet-200">
+                <FlaskConical className="h-4 w-4 shrink-0" />
+                Simulando: {simulacao.dados.descricao || "compra"} de {fmt(simulacao.dados.valor)}
+                {simulacao.dados.parcelas > 1 ? ` em ${simulacao.dados.parcelas}x` : " à vista"}
+              </p>
+              <p className="text-xs text-violet-800 dark:text-violet-300">
+                Nos próximos 12 meses saem {fmt(totalSimuladoNoHorizonte)}
+                {totalSimuladoNoHorizonte + 0.005 < simulacao.dados.valor && ` (o restante cai depois de ${rotuloMes(ultimo.mes)})`}.
+                {" "}Menor saldo: {fmt(menor.saldoFinal)} em {rotuloMes(menor.mes)}.
+              </p>
+              {primeiroNegativo && (
+                <p className="text-xs font-medium text-red-700 dark:text-red-400">Com a compra, o saldo fica negativo em {rotuloMes(primeiroNegativo.mes)}.</p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => setModalSimulacao(true)}><SlidersHorizontal className="h-4 w-4" />Ajustar</Button>
+              <Button size="sm" variant="outline" onClick={salvarSimulacaoNoPlanejamento} disabled={salvarSimulacao.isPending}>
+                {salvarSimulacao.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Salvar no planejamento
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSimulacao(null)}><X className="h-4 w-4" />Encerrar</Button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex justify-end">
+          <Button variant="outline" size="sm" onClick={() => setModalSimulacao(true)}>
+            <FlaskConical className="h-4 w-4" />Simular compra
+          </Button>
+        </div>
+      )}
+
       {/* Os 12 meses: clique para ver o detalhe */}
       <div className="motion-safe:animate-conteudo-in grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {meses.map((m) => {
@@ -236,6 +313,9 @@ function PlanejamentoConteudo() {
               </div>
               <p className="mt-2 text-xs tabular-nums text-emerald-600 dark:text-emerald-400">+{fmt(m.entradas)}</p>
               <p className="text-xs tabular-nums text-red-600 dark:text-red-400">−{fmt(m.saidas)}</p>
+              {simulacao && doMesSimulado(m) > 0 && (
+                <p className="text-[11px] tabular-nums text-violet-700 dark:text-violet-300">inclui {fmt(doMesSimulado(m))} da compra</p>
+              )}
               <p className={cn("mt-1.5 truncate text-sm font-semibold tabular-nums", m.saldoFinal < 0 ? "text-red-600 dark:text-red-400" : "text-gray-900 dark:text-white")}>
                 {fmt(m.saldoFinal)}
               </p>
@@ -271,6 +351,14 @@ function PlanejamentoConteudo() {
         meses={meses.map((m) => m.mes)}
         mesInicial={modal.mes}
         item={modal.item}
+      />
+
+      <SimulacaoModal
+        aberto={modalSimulacao}
+        onFechar={() => setModalSimulacao(false)}
+        inicial={simulacao?.dados ?? null}
+        onSimular={executarSimulacao}
+        carregando={simular.isPending}
       />
 
       <OrcamentoModal

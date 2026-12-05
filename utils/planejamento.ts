@@ -23,16 +23,21 @@
 //    Categoria com orçamento troca a média por "orçamento menos o que já se sabe" no mês:
 //    lançamentos com data no mês (inclui parcelas futuras e o já gasto no mês atual),
 //    recorrências que ainda vão ocorrer no mês e itens planejados.
+//  - Simulação de compra (etapa 3): parcelas divididas como na gravação (distribuirValor),
+//    uma por mês a partir da data; no crédito, cada uma no mês do vencimento da fatura em
+//    que cai; na conta, no mês da data. Soma por cima de tudo, sem mexer nas estimativas
+//    ("e se eu comprar isto além do normal?"), e nada é gravado.
 
 import type { RecorrenciaAgenda } from "@/utils/agendaUtils";
-import { calcularDataVencimento, calcularFaturaDaTransacao } from "@/utils/faturaUtils";
+import { calcularDataVencimento, calcularFaturaDaTransacao, distribuirValor } from "@/utils/faturaUtils";
+import { adicionarMeses } from "@/utils/dateUtils";
 import { formatarMoeda } from "@/utils/formatadores";
 
 export const HORIZONTE_MESES = 12;
 export const MESES_MEDIA = 6;
 
 export type Sentido = "entrada" | "saida";
-export type OrigemPrevisao = "fatura" | "recorrencia" | "estimativa" | "planejado";
+export type OrigemPrevisao = "fatura" | "recorrencia" | "estimativa" | "planejado" | "simulacao";
 
 export interface FaturaPlanejamento {
   cartaoId: number;
@@ -63,6 +68,29 @@ export interface GastoVariavel {
   categoria: string | null;
   /** Parcela ou recorrência: conta no orçamento, mas não na média (entra pelo valor exato) */
   fixo?: boolean;
+}
+
+/** Compra simulada na projeção: nada é gravado */
+export interface SimulacaoCompra {
+  descricao: string;
+  /** Valor total (parcelado: a soma das parcelas) */
+  valor: number;
+  parcelas: number;
+  /** Data da compra (a primeira parcela), AAAA-MM-DD */
+  data: string;
+  /** credito: parcelas pelas faturas do cartão; conta: à vista ou parcelas debitadas da conta */
+  forma: "credito" | "conta";
+  cartaoId: number | null;
+  categoria: string | null;
+}
+
+export interface ParcelaSimulada {
+  parcela: number;
+  /** Data da parcela (compra + n meses) */
+  data: string;
+  /** Mês em que o dinheiro sai: vencimento da fatura no crédito; o da data na conta */
+  mes: string;
+  valor: number;
 }
 
 /** Teto mensal de uma categoria de despesa (vale para todos os meses) */
@@ -250,6 +278,7 @@ export function projetarPlanejamento(p: {
   gastosVariaveis: GastoVariavel[];
   itens: ItemPlanejado[];
   orcamentos?: Orcamento[];
+  simulacao?: SimulacaoCompra | null;
   horizonte?: number;
 }): ResultadoPlanejamento {
   const meses = mesesDoHorizonte(p.hoje, p.horizonte);
@@ -390,11 +419,35 @@ export function projetarPlanejamento(p: {
     }
   }
 
+  // Compra simulada: soma por cima de tudo, sem mexer nas estimativas
+  if (p.simulacao) {
+    const sim = p.simulacao;
+    const cartao = sim.forma === "credito" ? p.cartoes.find((c) => c.id === sim.cartaoId) : undefined;
+    const lista = parcelasSimuladas(sim, p.cartoes);
+    for (const parcela of lista) {
+      if (!linhasPorMes.has(parcela.mes)) continue;
+      const partes = [
+        lista.length > 1 ? `parcela ${parcela.parcela}/${lista.length}` : "à vista",
+        cartao ? `fatura ${cartao.nome}` : "conta",
+      ];
+      adicionar(parcela.mes, {
+        id: `simulacao-${parcela.parcela}`,
+        origem: "simulacao",
+        descricao: sim.descricao || "Compra simulada",
+        detalhe: partes.join(" · "),
+        categoria: sim.categoria,
+        data: parcela.data,
+        valor: parcela.valor,
+        sentido: "saida",
+      });
+    }
+  }
+
   // Saldos mês a mês
   let saldo = r2(p.saldoAtual);
   const resultado: MesPlanejamento[] = meses.map((mes) => {
     const linhas = (linhasPorMes.get(mes) ?? []).sort((a, b) => {
-      const ordem: Record<OrigemPrevisao, number> = { planejado: 0, recorrencia: 1, fatura: 2, estimativa: 3 };
+      const ordem: Record<OrigemPrevisao, number> = { simulacao: -1, planejado: 0, recorrencia: 1, fatura: 2, estimativa: 3 };
       return ordem[a.origem] - ordem[b.origem] || (a.data ?? "9").localeCompare(b.data ?? "9") || b.valor - a.valor;
     });
     const contam = linhas.filter((l) => !l.realizado);
@@ -426,6 +479,22 @@ export function projetarPlanejamento(p: {
   const mediasTotais = mediaPorCategoria(p.gastosVariaveis, p.hoje, MESES_MEDIA, true).medias.filter((m) => m.sentido === "saida");
 
   return { hoje: p.hoje, saldoAtual: r2(p.saldoAtual), meses: resultado, medias, mesesConsiderados, orcamentos, mediasTotais };
+}
+
+/** Parcelas da compra simulada, com o mês em que cada uma sai do caixa */
+export function parcelasSimuladas(sim: SimulacaoCompra, cartoes: CartaoPlanejamento[]): ParcelaSimulada[] {
+  const parcelas = Math.max(1, Math.trunc(sim.parcelas));
+  const valores = distribuirValor(Math.round(sim.valor * 100), parcelas).map(Number);
+  const cartao = sim.forma === "credito" && sim.cartaoId !== null ? cartoes.find((c) => c.id === sim.cartaoId) : undefined;
+  return valores.map((valor, i) => {
+    const data = adicionarMeses(new Date(`${sim.data}T00:00:00Z`), i).toISOString().slice(0, 10);
+    let mes = data.slice(0, 7);
+    if (cartao) {
+      const fatura = calcularFaturaDaTransacao(data, cartao.diaFechamento || 1);
+      mes = `${fatura.ano}-${pad(fatura.mes)}`;
+    }
+    return { parcela: i + 1, data, mes, valor };
+  });
 }
 
 /** Situação de um orçamento pelo percentual gasto: aviso a partir de 80%, estourado acima de 100% */

@@ -11,11 +11,13 @@ import { intervaloMesUtc } from "@/utils/dateUtils";
 import {
   HORIZONTE_MESES, MESES_MEDIA, projetarPlanejamento,
   type CartaoPlanejamento, type GastoVariavel, type ItemPlanejado, type RecorrenciaPlanejamento, type ResultadoPlanejamento,
+  type SimulacaoCompra,
 } from "@/utils/planejamento";
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 
-export async function calcularPlanejamento(userId: string): Promise<ResultadoPlanejamento> {
+/** Projeção dos próximos meses; com `simulacao`, inclui a compra simulada (nada é gravado) */
+export async function calcularPlanejamento(userId: string, simulacao?: SimulacaoCompra | null): Promise<ResultadoPlanejamento> {
   const hoje = hojeBrt();
   const [ano, mes] = hoje.split("-").map(Number);
   // Lançamentos dos meses da média até o fim do horizonte: a média usa os meses passados;
@@ -110,5 +112,6 @@ export async function calcularPlanejamento(userId: string): Promise<ResultadoPla
     gastosVariaveis: listaGastos,
     itens: listaItens,
     orcamentos: tetos.map((t) => ({ categoria: t.categoria, valor: Number(t.valor) })),
+    simulacao: simulacao ?? null,
   });
 }

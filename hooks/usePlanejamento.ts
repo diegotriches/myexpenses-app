@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { planejamentoService, type DadosItemPlanejado } from "@/services/planejamentoService";
 import { useToast } from "@/hooks/use-toast";
 import { mensagemDoErro } from "@/services/http";
+import type { Sentido, SimulacaoCompra } from "@/utils/planejamento";
 
 /**
  * Projeção dos próximos meses. Recalculada sempre que a página abre: depende de saldo,
@@ -78,5 +79,24 @@ export function useRemoverOrcamento() {
     (categoria: string) => planejamentoService.removerOrcamento(categoria),
     "Orçamento removido",
     "Erro ao remover o orçamento",
+  );
+}
+
+/** Projeção com uma compra simulada: não grava nem invalida nada */
+export function useSimularCompra() {
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: (simulacao: SimulacaoCompra) => planejamentoService.simular(simulacao),
+    onError: (erro) => {
+      toast({ title: "Erro ao simular a compra", description: mensagemDoErro(erro, "Sem conexão com o servidor. Tente de novo."), variant: "destructive" });
+    },
+  });
+}
+
+export function useSalvarSimulacao() {
+  return useMutacaoItem(
+    (dados: { descricao: string; tipo: Sentido; categoria: string | null; parcelas: { mes: string; valor: number }[] }) => planejamentoService.criarItensEmLote(dados),
+    "Simulação salva no planejamento",
+    "Erro ao salvar no planejamento",
   );
 }
