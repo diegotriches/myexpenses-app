@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { Button } from "@/components/ui/button";
 import { Copy, Trash2, Check, Minus, X, GripHorizontal, Maximize2, Minimize2 } from "lucide-react";
@@ -79,13 +79,12 @@ export default function CalculadoraModal({ open, onOpenChange }: CalculadoraModa
   const [expressao,  setExpressao]  = useState("");
   const [historico,  setHistorico]  = useState<string[]>([]);
   const [copiado,    setCopiado]    = useState(false);
-  const [arrastando, setArrastando] = useState(false);
+  const [arrastando, setArrastando] = useState(false); // mouse
+  const [arrastandoToque, setArrastandoToque] = useState(false);
 
   const isMobile    = useMediaQuery("(max-width: 767px)");
   const janelRef    = useRef<HTMLDivElement>(null);
   const dragOffset  = useRef<Pos>({ x: 0, y: 0 });
-  const posRef      = useRef<Pos>(pos);
-  posRef.current    = pos;
 
   // Inicializa posição + fullscreen ao abrir (durante o render, sem efeito)
   const [abertoAntes, setAbertoAntes] = useState(false);
@@ -107,89 +106,69 @@ export default function CalculadoraModal({ open, onOpenChange }: CalculadoraModa
     });
   }
 
-  // ─── Drag (mouse — desktop) ────────────────────────────────────────────────
-  const onMouseMove = useCallback((e: MouseEvent) => {
-    const novaPos = {
-      x: e.clientX - dragOffset.current.x,
-      y: e.clientY - dragOffset.current.y,
-    };
+  // ─── Arraste: mouse no computador; toque no celular, só no modo janela ─────
+  // Os ouvintes da janela entram e saem por efeito enquanto o arraste dura: nenhum
+  // handler precisa remover a si mesmo, e trocar o modo no meio não deixa ouvinte solto.
+  const moverPara = useCallback((clientX: number, clientY: number) => {
     const alturaJanela = janelRef.current?.offsetHeight ?? 500;
-    novaPos.x = Math.max(0, Math.min(novaPos.x, window.innerWidth  - LARGURA));
-    novaPos.y = Math.max(0, Math.min(novaPos.y, window.innerHeight - alturaJanela));
-    setPos(novaPos);
+    setPos({
+      x: Math.max(0, Math.min(clientX - dragOffset.current.x, window.innerWidth  - LARGURA)),
+      y: Math.max(0, Math.min(clientY - dragOffset.current.y, window.innerHeight - alturaJanela)),
+    });
   }, []);
 
-  const onMouseUp = useCallback(() => {
-    setArrastando(false);
+  const soltar = useCallback(() => {
     const alturaJanela = janelRef.current?.offsetHeight ?? 500;
-    setPos(prev => {
+    setPos((prev) => {
       const snapped = aplicarSnap(prev, alturaJanela);
       salvarEstado({ pos: snapped, fullscreen });
       return snapped;
     });
-    window.removeEventListener("mousemove", onMouseMove);
-    window.removeEventListener("mouseup",   onMouseUp);
-  }, [onMouseMove, fullscreen]);
+  }, [fullscreen]);
 
-  const onDragStart = useCallback((e: React.MouseEvent) => {
+  // Layout effect: liga os ouvintes antes do próximo evento, mesmo num clique rápido
+  useLayoutEffect(() => {
+    if (!arrastando) return;
+    const mover = (e: MouseEvent) => moverPara(e.clientX, e.clientY);
+    const fim = () => { setArrastando(false); soltar(); };
+    window.addEventListener("mousemove", mover);
+    window.addEventListener("mouseup",   fim);
+    return () => {
+      window.removeEventListener("mousemove", mover);
+      window.removeEventListener("mouseup",   fim);
+    };
+  }, [arrastando, moverPara, soltar]);
+
+  useLayoutEffect(() => {
+    if (!arrastandoToque) return;
+    const mover = (e: TouchEvent) => {
+      e.preventDefault(); // evita a rolagem da página durante o arraste
+      moverPara(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const fim = () => { setArrastandoToque(false); soltar(); };
+    window.addEventListener("touchmove", mover, { passive: false });
+    window.addEventListener("touchend",  fim);
+    return () => {
+      window.removeEventListener("touchmove", mover);
+      window.removeEventListener("touchend",  fim);
+    };
+  }, [arrastandoToque, moverPara, soltar]);
+
+  const onDragStart = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button")) return;
     e.preventDefault();
-    dragOffset.current = {
-      x: e.clientX - posRef.current.x,
-      y: e.clientY - posRef.current.y,
-    };
+    dragOffset.current = { x: e.clientX - pos.x, y: e.clientY - pos.y };
     setArrastando(true);
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup",   onMouseUp);
-  }, [onMouseMove, onMouseUp]);
+  };
 
-  // ─── Drag (touch — mobile, só no modo janela) ─────────────────────────────
-  const onTouchMove = useCallback((e: TouchEvent) => {
-    e.preventDefault(); // evita scroll da página durante drag
-    const t = e.touches[0];
-    const novaPos = {
-      x: t.clientX - dragOffset.current.x,
-      y: t.clientY - dragOffset.current.y,
-    };
-    const alturaJanela = janelRef.current?.offsetHeight ?? 500;
-    novaPos.x = Math.max(0, Math.min(novaPos.x, window.innerWidth  - LARGURA));
-    novaPos.y = Math.max(0, Math.min(novaPos.y, window.innerHeight - alturaJanela));
-    setPos(novaPos);
-  }, []);
-
-  const onTouchEnd = useCallback(() => {
-    const alturaJanela = janelRef.current?.offsetHeight ?? 500;
-    setPos(prev => {
-      const snapped = aplicarSnap(prev, alturaJanela);
-      salvarEstado({ pos: snapped, fullscreen });
-      return snapped;
-    });
-    window.removeEventListener("touchmove", onTouchMove);
-    window.removeEventListener("touchend",  onTouchEnd);
-  }, [onTouchMove, fullscreen]);
-
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
+  const onTouchStart = (e: React.TouchEvent) => {
     // Não arrasta em fullscreen nem ao tocar em botão
     if (fullscreen) return;
     if ((e.target as HTMLElement).closest("button")) return;
     const t = e.touches[0];
-    dragOffset.current = {
-      x: t.clientX - posRef.current.x,
-      y: t.clientY - posRef.current.y,
-    };
-    window.addEventListener("touchmove", onTouchMove, { passive: false });
-    window.addEventListener("touchend",  onTouchEnd);
-  }, [onTouchMove, onTouchEnd, fullscreen]);
-
-  // Cleanup
-  useEffect(() => {
-    return () => {
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup",   onMouseUp);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchend",  onTouchEnd);
-    };
-  }, [onMouseMove, onMouseUp, onTouchMove, onTouchEnd]);
+    dragOffset.current = { x: t.clientX - pos.x, y: t.clientY - pos.y };
+    setArrastandoToque(true);
+  };
 
   // ─── Lógica da calculadora ─────────────────────────────────────────────────
   const calcularSeguro = (expr: string): number => {

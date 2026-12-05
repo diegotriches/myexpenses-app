@@ -176,11 +176,11 @@ export function useDeletarConta() {
         description: "Sua conta foi excluída permanentemente.",
       });
 
+      // Dá tempo de ler o aviso; o signOut do NextAuth encerra a sessão e recarrega na
+      // página inicial (navegação completa, sem sobrar cache da conta apagada)
       const { signOut } = await import("next-auth/react");
-      await signOut({ redirect: false });
-
       setTimeout(() => {
-        window.location.href = "/";
+        void signOut({ callbackUrl: "/" });
       }, 2000);
     },
 

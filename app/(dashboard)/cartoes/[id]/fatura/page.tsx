@@ -170,6 +170,9 @@ export default function FaturaPage() {
     mes: mesSelecionado + 1,
   });
 
+  // Fora do useMemo: o compilador do React não memoriza dependência com "?."
+  const diaFechamento = cartao?.diaFechamento;
+
   const { mesFinal, anoFinal, automatico } = useMemo(() => {
     if (usuarioNavegou)
       return {
@@ -177,8 +180,8 @@ export default function FaturaPage() {
         anoFinal: anoSelecionado,
         automatico: false,
       };
-    if (cartao?.diaFechamento) {
-      const { mes, ano } = calcularFaturaAtiva(cartao.diaFechamento);
+    if (diaFechamento) {
+      const { mes, ano } = calcularFaturaAtiva(diaFechamento);
       return { mesFinal: mes, anoFinal: ano, automatico: true };
     }
     return {
@@ -186,7 +189,7 @@ export default function FaturaPage() {
       anoFinal: anoSelecionado,
       automatico: false,
     };
-  }, [usuarioNavegou, mesSelecionado, anoSelecionado, cartao?.diaFechamento]);
+  }, [usuarioNavegou, mesSelecionado, anoSelecionado, diaFechamento]);
 
   useEffect(() => {
     if (!automatico) return;
@@ -214,9 +217,8 @@ export default function FaturaPage() {
   );
 
   const faturaAtiva = useMemo(
-    () =>
-      cartao?.diaFechamento ? calcularFaturaAtiva(cartao.diaFechamento) : null,
-    [cartao?.diaFechamento],
+    () => (diaFechamento ? calcularFaturaAtiva(diaFechamento) : null),
+    [diaFechamento],
   );
   const isExibindoFaturaAtiva =
     faturaAtiva && mesFinal === faturaAtiva.mes && anoFinal === faturaAtiva.ano;

@@ -1,7 +1,6 @@
 import { db } from "@/db";
 import { categorias } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { v4 as uuidv4 } from "uuid";
 
 /**
  * ============================================
@@ -122,7 +121,7 @@ async function criarCategoriasIniciais(userId: string): Promise<void> {
     const todasCategorias = [
       // Mapear categorias de entrada
       ...categoriasEntrada.map(cat => ({
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         userId,
         nome: cat.nome,
         tipo: "entrada" as const,
@@ -130,7 +129,7 @@ async function criarCategoriasIniciais(userId: string): Promise<void> {
       })),
       // Mapear categorias de saída
       ...categoriasSaida.map(cat => ({
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         userId,
         nome: cat.nome,
         tipo: "saida" as const,

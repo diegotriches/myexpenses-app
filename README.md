@@ -47,7 +47,7 @@ Não há pasta `src`: o alias `@/` aponta para a raiz.
 
 ### Pré-requisitos
 
-- Node.js 20.9+ (exigido pelo Next.js 16)
+- Node.js 24 (o mesmo do CI e da Vercel, fixado em `engines` no `package.json`)
 - Conta no [Neon](https://neon.tech)
 - Projeto no [Google Cloud Console](https://console.cloud.google.com) (login com Google)
 - Conta Gmail com verificação em duas etapas (envio de e-mails)
@@ -61,6 +61,8 @@ git clone https://github.com/diegotriches/myexpenses-app.git
 cd myexpenses-app
 npm install
 ```
+
+O `xlsx` (leitura das planilhas da B3) não vem do npm, onde a última versão publicada tem falhas conhecidas: é o pacote oficial do SheetJS, guardado em `vendor/xlsx-<versão>.tgz`. Para atualizar, baixe a versão nova de https://cdn.sheetjs.com, coloque em `vendor/`, rode `npm install file:vendor/xlsx-<versão>.tgz` e apague o arquivo antigo.
 
 ### 2. Banco de dados (Neon)
 

@@ -3,7 +3,6 @@ import { db } from "@/db";
 import { categorias } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
-import { v4 as uuidv4 } from "uuid";
 import { respostaDeErro } from "@/lib/rota";
 
 // GET - Buscar todas as categorias do usuário
@@ -69,7 +68,7 @@ export async function POST(req: Request) {
     const [inserted] = await db
       .insert(categorias)
       .values({
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         userId,
         nome,
         tipo,

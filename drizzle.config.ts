@@ -1,8 +1,8 @@
 import { defineConfig } from "drizzle-kit";
-import * as dotenv from "dotenv";
+import { loadEnvConfig } from "@next/env";
 
-// Carrega variáveis do .env.local
-dotenv.config({ path: ".env.local" });
+// Carrega as variáveis do .env.local, como o Next (o dotenv saiu das dependências)
+loadEnvConfig(process.cwd());
 
 export default defineConfig({
   schema: "./db/schema.ts",

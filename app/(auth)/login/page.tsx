@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { signIn } from "next-auth/react";
 import { FiLogIn, FiMail, FiLock, FiArrowLeft, FiEye, FiEyeOff, FiAlertCircle, FiX, FiClock } from "react-icons/fi";
 import { FcGoogle } from "react-icons/fc";
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense } from "react";
 import { Loader2 } from "lucide-react";
 
 import {
@@ -31,6 +31,20 @@ const loginSchema = z.object({
 const REMEMBER_ME_KEY = "myexpenses_remember_me";
 
 // ── Formulário de login ───────────────────────────────────────────────────────
+
+// Mensagens para o ?error= que o NextAuth põe na URL
+const MENSAGENS_ERRO_URL: Record<string, string> = {
+  CredentialsSignin:       "Email ou senha incorretos. Verifique suas credenciais e tente novamente.",
+  OAuthSignin:             "Erro ao fazer login com Google. Tente novamente.",
+  OAuthCallback:           "Erro no callback do Google. Tente novamente.",
+  OAuthCreateAccount:      "Erro ao criar conta com Google. Tente novamente.",
+  EmailCreateAccount:      "Erro ao criar conta. Tente novamente.",
+  Callback:                "Erro no callback de autenticação. Tente novamente.",
+  OAuthAccountNotLinked:   "Esta conta já está vinculada a outro método de login.",
+  EmailSignin:             "Erro ao enviar email de verificação.",
+  SessionRequired:         "É necessário fazer login para acessar esta página.",
+  Default:                 "Ocorreu um erro ao fazer login. Tente novamente.",
+};
 
 function LoginForm() {
   const router       = useRouter();
@@ -55,25 +69,13 @@ function LoginForm() {
   const reason         = searchParams.get("reason");
   const sessionExpired = reason === "session_expired";
 
-  useEffect(() => {
-    const errorParam = searchParams.get("error");
-    if (!errorParam) return;
-
-    const errorMessages: Record<string, string> = {
-      CredentialsSignin:       "Email ou senha incorretos. Verifique suas credenciais e tente novamente.",
-      OAuthSignin:             "Erro ao fazer login com Google. Tente novamente.",
-      OAuthCallback:           "Erro no callback do Google. Tente novamente.",
-      OAuthCreateAccount:      "Erro ao criar conta com Google. Tente novamente.",
-      EmailCreateAccount:      "Erro ao criar conta. Tente novamente.",
-      Callback:                "Erro no callback de autenticação. Tente novamente.",
-      OAuthAccountNotLinked:   "Esta conta já está vinculada a outro método de login.",
-      EmailSignin:             "Erro ao enviar email de verificação.",
-      SessionRequired:         "É necessário fazer login para acessar esta página.",
-      Default:                 "Ocorreu um erro ao fazer login. Tente novamente.",
-    };
-
-    setError(errorMessages[errorParam] || errorMessages.Default);
-  }, [searchParams]);
+  // Erro vindo da URL (?error=...): aplicado durante o render quando o parâmetro muda, sem efeito
+  const errorParam = searchParams.get("error");
+  const [errorParamAnterior, setErrorParamAnterior] = useState<string | null>(null);
+  if (errorParam !== errorParamAnterior) {
+    setErrorParamAnterior(errorParam);
+    if (errorParam) setError(MENSAGENS_ERRO_URL[errorParam] || MENSAGENS_ERRO_URL.Default);
+  }
 
   function handleRememberMeChange(checked: boolean) {
     setRememberMe(checked);
