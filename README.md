@@ -93,6 +93,7 @@ Preencha o `.env.local`. O `.env.example` explica como obter cada valor:
 | Variável | Para quê |
 |---|---|
 | `DATABASE_URL` | Banco no Neon (com `?sslmode=require`) |
+| `DATABASE_URL_TESTE` | Só para `npm run test:rotas`, em `.env.test.local`: branch de testes do Neon |
 | `NEXTAUTH_SECRET`, `NEXTAUTH_URL` | Sessão e URL base do login |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Login com Google |
 | `BLOB_READ_WRITE_TOKEN` | Foto de perfil (Vercel Blob) |
@@ -138,13 +139,16 @@ Acesse http://localhost:3000, entre com o Google ou cadastre-se com e-mail e sen
 | `npm run type-check` / `npm run lint` | Cada uma das checagens acima, separada |
 | `npm test` | Testes das regras de cálculo (Vitest) |
 | `npm run test:watch` | Testes em modo observação |
+| `npm run test:rotas` | Testes das rotas de dinheiro, num banco de teste (`DATABASE_URL_TESTE`) |
 | `npm run pre-deploy` | `validate`, testes e build: rode antes de publicar |
 
 ## Testes e CI
 
 Os testes ficam em `utils/__tests__` e `lib/__tests__` e cobrem as regras puras, sem banco: ciclo e vencimento de fatura, divisão de parcelas, calendário da B3, rendimento e IR de aplicações, preço médio e day trade, eventos corporativos, apuração de IR, DARF e os importadores das planilhas da B3. Rodam com o fuso UTC, como o servidor da Vercel.
 
-O GitHub Actions (`.github/workflows/ci.yml`) roda `validate` e os testes a cada push e em cada Pull Request. Ele não acessa o banco nem precisa de segredos.
+Os testes de rota ficam em `testes/rotas` e chamam as rotas de dinheiro de verdade (criar e excluir transação, pagar e estornar fatura, estorno de compra, cancelar compra parcelada, antecipar e desfazer), conferindo saldo, extrato, faturas e limite no banco. Cada arquivo cria um usuário próprio e apaga tudo dele no fim. Rodam com `npm run test:rotas` contra `DATABASE_URL_TESTE` (em `.env.test.local`, uma branch do Neon só para testes) e se recusam a rodar no banco de produção.
+
+O GitHub Actions (`.github/workflows/ci.yml`) roda `validate` e os testes das regras a cada push e em cada Pull Request. Depois, o job `rotas` cria uma branch do Neon só com o esquema, roda os testes de rota e apaga a branch (segredo `NEON_API_KEY` e variável `NEON_PROJECT_ID`; sem eles, o job é pulado).
 
 ## Mudanças no banco
 

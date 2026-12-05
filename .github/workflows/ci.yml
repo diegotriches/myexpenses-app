@@ -1,5 +1,6 @@
 # Confere tipos, lint e testes das regras puras a cada push e em cada Pull Request.
-# Não acessa o banco: não precisa de segredos.
+# O job "rotas" testa as rotas de dinheiro numa branch do Neon criada só para a execução
+# (só o esquema, sem dados) e apagada no fim; sem os segredos do Neon, ele é pulado.
 name: CI
 
 on:
@@ -18,3 +19,53 @@ jobs:
       - run: npm ci
       - run: npm run validate
       - run: npm test
+
+  rotas:
+    runs-on: ubuntu-latest
+    needs: validar
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+    steps:
+      - name: Conferir os segredos do Neon
+        id: neon
+        run: |
+          if [ -z "$NEON_API_KEY" ] || [ -z "$NEON_PROJECT_ID" ]; then
+            echo "NEON_API_KEY ou NEON_PROJECT_ID não configurados: testes de rota pulados."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            # Se a exclusão falhar, a branch expira sozinha em 2 horas
+            echo "expira=$(date -u --date "+2 hours" +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.neon.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.neon.outputs.ok == 'true'
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+        if: steps.neon.outputs.ok == 'true'
+      - name: Criar branch de teste no Neon
+        id: branch
+        if: steps.neon.outputs.ok == 'true'
+        uses: neondatabase/create-branch-action@v6
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch_name: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          branch_type: schema-only
+          expires_at: ${{ steps.neon.outputs.expira }}
+      - name: Testes das rotas de dinheiro
+        if: steps.neon.outputs.ok == 'true'
+        run: npm run test:rotas
+        env:
+          DATABASE_URL_TESTE: ${{ steps.branch.outputs.db_url }}
+      - name: Apagar a branch de teste
+        if: always() && steps.branch.outputs.branch_id != ''
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch: ${{ steps.branch.outputs.branch_id }}
